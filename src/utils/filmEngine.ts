@@ -303,8 +303,8 @@ function buildChannelLuts(filterId: FilterId, effects: FilmEffectSettings) {
   const gLut = new Uint8Array(256);
   const bLut = new Uint8Array(256);
 
-  const userExposure = effects.exposure * 0.85; // -42.5 to +42.5
-  const userContrast = 1 + effects.contrast / 100; // 0.5 to 1.5
+  const userExposure = effects.exposure * 0.92; // -59.8 to +59.8
+  const userContrast = Math.max(0.32, 1 + effects.contrast / 100); // 0.35 to 1.65
   const userWarmth = effects.warmth * 0.55; // shifts R+ and B-
 
   const combinedContrast = profile.contrast * userContrast;
@@ -364,6 +364,7 @@ export function renderFilmEffectPipeline(
     timestamp?: number;
     animateGrain?: boolean;
     skipHeavyGrainOnLowRes?: boolean;
+    zoom?: number;
   } = {}
 ): void {
   const ctx = targetCanvas.getContext('2d', { willReadFrequently: true });
@@ -403,6 +404,16 @@ export function renderFilmEffectPipeline(
   } else {
     sHeight = srcWidth / dstRatio;
     sy = (srcHeight - sHeight) / 2;
+  }
+
+  const zoomFactor = Math.max(1, Math.min(4, options.zoom ?? 1));
+  if (zoomFactor > 1) {
+    const zoomedW = sWidth / zoomFactor;
+    const zoomedH = sHeight / zoomFactor;
+    sx += (sWidth - zoomedW) / 2;
+    sy += (sHeight - zoomedH) / 2;
+    sWidth = zoomedW;
+    sHeight = zoomedH;
   }
 
   ctx.save();

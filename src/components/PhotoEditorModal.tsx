@@ -623,10 +623,10 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
               }}
             />
             <EditorSlider
-              label="Exposure"
+              label="Lighting"
               val={effects.exposure}
-              min={-50}
-              max={50}
+              min={-65}
+              max={65}
               onChange={(v) => {
                 setEffects((p) => ({ ...p, exposure: v }));
                 setSavedRecordId(null);
@@ -635,8 +635,8 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
             <EditorSlider
               label="Contrast"
               val={effects.contrast}
-              min={-50}
-              max={50}
+              min={-65}
+              max={65}
               onChange={(v) => {
                 setEffects((p) => ({ ...p, contrast: v }));
                 setSavedRecordId(null);

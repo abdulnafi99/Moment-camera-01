@@ -281,10 +281,10 @@ export const FilmEffectsSheet: React.FC<FilmEffectsSheetProps> = ({
             />
 
             <SliderRow
-              label="Exposure"
+              label="Lighting (Exposure)"
               valueDisplay={effects.exposure > 0 ? `+${effects.exposure}` : `${effects.exposure}`}
-              min={-50}
-              max={50}
+              min={-65}
+              max={65}
               value={effects.exposure}
               onChange={(v) => updateField('exposure', v)}
             />
@@ -292,8 +292,8 @@ export const FilmEffectsSheet: React.FC<FilmEffectsSheetProps> = ({
             <SliderRow
               label="Contrast"
               valueDisplay={effects.contrast > 0 ? `+${effects.contrast}` : `${effects.contrast}`}
-              min={-50}
-              max={50}
+              min={-65}
+              max={65}
               value={effects.contrast}
               onChange={(v) => updateField('contrast', v)}
             />

@@ -4,6 +4,7 @@ import {
   Image as ImageIcon,
   RefreshCw,
   SlidersHorizontal,
+  SunMedium,
   Timer,
   Zap,
   ZapOff,
@@ -81,6 +82,9 @@ export default function App() {
   const [countdownRemaining, setCountdownRemaining] = useState<number | null>(null);
   const [showGrid, setShowGrid] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [showQuickToneBar, setShowQuickToneBar] = useState<boolean>(false);
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
 
   // Modals & Gallery state
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
@@ -270,6 +274,7 @@ export default function App() {
           renderFilmEffectPipeline(video, canvas, selectedFilter, effects, {
             mirror: facingMode === 'user',
             animateGrain: true,
+            zoom: zoomLevel,
           });
         }
       } else if (cameraStatus === 'demo') {
@@ -278,6 +283,7 @@ export default function App() {
           renderFilmEffectPipeline(img, canvas, selectedFilter, effects, {
             mirror: false,
             animateGrain: false,
+            zoom: zoomLevel,
           });
         }
       }
@@ -294,6 +300,7 @@ export default function App() {
     isGalleryOpen,
     selectedFilter,
     usingCustomImage,
+    zoomLevel,
   ]);
 
   // Generate live filter preview thumbnails from the active video/sample source
@@ -422,6 +429,16 @@ export default function App() {
         sy = (srcH - sHeight) / 2;
       }
 
+      const zoomFactor = Math.max(1, Math.min(4, zoomLevel));
+      if (zoomFactor > 1) {
+        const zoomedW = sWidth / zoomFactor;
+        const zoomedH = sHeight / zoomFactor;
+        sx += (sWidth - zoomedW) / 2;
+        sy += (sHeight - zoomedH) / 2;
+        sWidth = zoomedW;
+        sHeight = zoomedH;
+      }
+
       ctx.save();
       if (cameraStatus === 'ready' && facingMode === 'user') {
         ctx.translate(outW, 0);
@@ -436,13 +453,13 @@ export default function App() {
       });
     };
 
-    // If Flash is enabled without hardware torch (e.g., selfie camera), fire soft screen flash pulse
+    // If Flash is enabled without hardware torch (e.g., selfie camera), fire bright screen flash pulse
     if (flashEnabled && !torchSupported) {
       setScreenFlashActive(true);
       window.setTimeout(() => {
         triggerActualSnap();
-        window.setTimeout(() => setScreenFlashActive(false), 180);
-      }, 120);
+        window.setTimeout(() => setScreenFlashActive(false), 220);
+      }, 180);
     } else {
       triggerActualSnap();
     }
@@ -454,6 +471,7 @@ export default function App() {
     soundEnabled,
     torchSupported,
     usingCustomImage,
+    zoomLevel,
   ]);
 
   // Handle Shutter Button (supports instant capture or 3s / 5s / 10s countdown)
@@ -521,11 +539,41 @@ export default function App() {
   };
 
   const handleSwitchCamera = () => {
+    setZoomLevel(1);
     if (cameraStatus === 'demo') {
       startCamera(facingMode);
       return;
     }
     setFacingMode((prev) => (prev === 'environment' ? 'user' : 'environment'));
+  };
+
+  const handleViewfinderTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartRef.current = { dist: Math.hypot(dx, dy), zoom: zoomLevel };
+    }
+  };
+
+  const handleViewfinderTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchStartRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      if (pinchStartRef.current.dist > 0) {
+        const nextZoom = Math.min(
+          4,
+          Math.max(1, Number((pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist)).toFixed(2)))
+        );
+        setZoomLevel(nextZoom);
+      }
+    }
+  };
+
+  const handleViewfinderTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length < 2) {
+      pinchStartRef.current = null;
+    }
   };
 
   const handleToggleDemoScene = () => {
@@ -614,13 +662,30 @@ export default function App() {
                 ? 'Toggle Camera Flash'
                 : 'Toggle Screen / Disposable Flash'
             }
-            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition cursor-pointer ${
+            className={`min-h-[44px] px-2.5 flex items-center gap-1 rounded-lg btn-tactile cursor-pointer whitespace-nowrap ${
               flashEnabled
-                ? 'text-[#E8B94F] bg-[#E8B94F]/12'
+                ? 'text-[#E8B94F] bg-[#E8B94F]/14'
                 : 'text-[#D8C8AD] hover:text-[#F4EBDD]'
             }`}
           >
-            {flashEnabled ? <Zap className="w-4 h-4" /> : <ZapOff className="w-4 h-4" />}
+            {flashEnabled ? <Zap className="w-4 h-4 shrink-0" /> : <ZapOff className="w-4 h-4 shrink-0" />}
+            <span className="font-mono-tabular text-[11px] font-semibold">
+              {flashEnabled ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          {/* Quick Lighting & Contrast Toggle */}
+          <button
+            type="button"
+            onClick={() => setShowQuickToneBar((v) => !v)}
+            aria-label="Quick Lighting and Contrast"
+            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg btn-tactile cursor-pointer ${
+              showQuickToneBar || effects.exposure !== 0 || effects.contrast !== 0
+                ? 'text-[#E8B94F] bg-[#E8B94F]/14'
+                : 'text-[#D8C8AD] hover:text-[#F4EBDD]'
+            }`}
+          >
+            <SunMedium className="w-4 h-4" />
           </button>
 
           {/* Timer Toggle (Off / 3s / 5s / 10s) */}
@@ -628,7 +693,7 @@ export default function App() {
             type="button"
             onClick={handleCycleTimer}
             aria-label="Cycle countdown timer"
-            className={`min-h-[44px] px-2.5 flex items-center gap-1 rounded-lg transition cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-2.5 flex items-center gap-1 rounded-lg btn-tactile cursor-pointer whitespace-nowrap ${
               timerDuration > 0
                 ? 'text-[#E8B94F] bg-[#E8B94F]/12'
                 : 'text-[#D8C8AD] hover:text-[#F4EBDD]'
@@ -645,7 +710,7 @@ export default function App() {
             type="button"
             onClick={() => setIsSettingsOpen(true)}
             aria-label="Open film effects and camera settings"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#D8C8AD] hover:text-[#F4EBDD] hover:bg-[#30251F]/60 transition cursor-pointer"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#D8C8AD] hover:text-[#F4EBDD] hover:bg-[#30251F]/60 btn-tactile cursor-pointer"
           >
             <SlidersHorizontal className="w-4 h-4" />
           </button>
@@ -736,6 +801,9 @@ export default function App() {
           <div className="relative flex-1 min-h-0 flex p-2 sm:p-5 overflow-hidden">
             <div className="w-full h-full [container-type:size] flex items-center justify-center">
               <div
+                onTouchStart={handleViewfinderTouchStart}
+                onTouchMove={handleViewfinderTouchMove}
+                onTouchEnd={handleViewfinderTouchEnd}
                 className={`relative ${viewfinderFrameSizeClass} flex items-center justify-center rounded-2xl overflow-hidden bg-[#171513] border border-[#D8C8AD]/16 shadow-2xl`}
               >
                 {/* Real-Time Graded Canvas */}
@@ -777,6 +845,90 @@ export default function App() {
                         ? 'FRONT'
                         : 'REAR'}
                   </span>
+                </div>
+              )}
+
+              {/* Quick Lighting & Contrast Adjustment Bar */}
+              {showQuickToneBar && (cameraStatus === 'ready' || cameraStatus === 'demo') && (
+                <div className="absolute top-10 left-3 right-3 sm:left-auto sm:right-3 sm:w-72 z-10 rounded-2xl border border-[#D8C8AD]/20 bg-[#171513]/92 backdrop-blur-md p-3.5 shadow-2xl space-y-2.5 animate-tray-enter">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[#F4EBDD]">Lighting &amp; Contrast</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEffects((prev) => ({ ...prev, exposure: 0, contrast: 0 }))
+                      }
+                      className="text-[#E8B94F] font-medium cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-[#D8C8AD]">Lighting</span>
+                      <span className="font-mono-tabular text-[#E8B94F]">
+                        {effects.exposure > 0 ? `+${effects.exposure}` : effects.exposure}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Lighting"
+                      className="analog-slider"
+                      min={-65}
+                      max={65}
+                      value={effects.exposure}
+                      onChange={(e) =>
+                        setEffects((prev) => ({ ...prev, exposure: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px]">
+                      <span className="text-[#D8C8AD]">Contrast</span>
+                      <span className="font-mono-tabular text-[#E8B94F]">
+                        {effects.contrast > 0 ? `+${effects.contrast}` : effects.contrast}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Contrast"
+                      className="analog-slider"
+                      min={-65}
+                      max={65}
+                      value={effects.contrast}
+                      onChange={(e) =>
+                        setEffects((prev) => ({ ...prev, contrast: Number(e.target.value) }))
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Optical Zoom Control Strip inside Bottom of Viewfinder */}
+              {(cameraStatus === 'ready' || cameraStatus === 'demo') && (
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 rounded-full bg-[#171513]/78 backdrop-blur-md border border-[#D8C8AD]/18 px-1.5 py-1 shadow-lg">
+                  {[1, 1.5, 2, 3].map((preset) => {
+                    const isPresetActive = Math.abs(zoomLevel - preset) < 0.08;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setZoomLevel(preset)}
+                        className={`min-w-[36px] min-h-[30px] px-2 rounded-full font-mono-tabular text-[11px] font-semibold btn-tactile cursor-pointer ${
+                          isPresetActive
+                            ? 'bg-[#E8B94F] text-[#171513]'
+                            : 'text-[#F4EBDD]/85 hover:text-[#E8B94F]'
+                        }`}
+                      >
+                        {preset}x
+                      </button>
+                    );
+                  })}
+                  {![1, 1.5, 2, 3].some((p) => Math.abs(zoomLevel - p) < 0.08) && (
+                    <span className="px-2 font-mono-tabular text-[11px] font-semibold text-[#E8B94F]">
+                      {zoomLevel.toFixed(1)}x
+                    </span>
+                  )}
                 </div>
               )}
 

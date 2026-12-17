@@ -6,6 +6,8 @@ export type FilterId =
   | 'disposable'
   | 'bw'
   | 'rayaWarm'
+  | 'hasselblad'
+  | 'arri'
   | 'original';
 
 export type LightLeakStyle = 'none' | 'amber' | 'crimson' | 'sunset';
@@ -153,6 +155,26 @@ export const FILM_FILTERS: FilmFilterDefinition[] = [
     accentHex: '#D8C8AD',
     defaultGrain: 32,
     defaultVignette: 28,
+  },
+  {
+    id: 'hasselblad',
+    name: 'Hasselblad HNCS',
+    shortCode: 'HASSY PRO',
+    iso: 'MF 100',
+    tagline: 'Medium-format clarity, true color & sculpted tones',
+    accentHex: '#E0C896',
+    defaultGrain: 8,
+    defaultVignette: 14,
+  },
+  {
+    id: 'arri',
+    name: 'ARRI Alexa Cinema',
+    shortCode: 'ARRI CINE',
+    iso: 'EI 800',
+    tagline: 'Velvety shadow roll-off & warm cinema highlights',
+    accentHex: '#8FB2B8',
+    defaultGrain: 14,
+    defaultVignette: 22,
   },
   {
     id: 'original',

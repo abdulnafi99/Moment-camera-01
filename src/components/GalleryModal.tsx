@@ -129,7 +129,7 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden touch-manipulation">
+    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden touch-manipulation animate-modal-enter">
       {/* Header */}
       <header className="pt-[env(safe-area-inset-top,0px)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] sm:px-6 border-b border-[#D8C8AD]/12 shrink-0">
         <div className="h-14 flex items-center justify-between">

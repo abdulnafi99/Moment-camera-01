@@ -39,6 +39,25 @@ export interface FilmEffectSettings {
   dateFormat: DateStampFormat;
 }
 
+export type StickerId =
+  | 'hariRaya2027'
+  | 'maafZahirBatin'
+  | 'happyBirthday'
+  | 'pengantinBaru'
+  | 'openHouse2027'
+  | 'familyGathering'
+  | 'syukurBahagia'
+  | 'kodakMoment27';
+
+export interface PlacedSticker {
+  uid: string;
+  stickerId: StickerId;
+  x: number; // Normalized 0..1 relative to canvas width
+  y: number; // Normalized 0..1 relative to canvas height
+  scale: number; // 0.5..2.0
+  rotation: number; // Degrees -45..45
+}
+
 export interface CapturedPhotoRecord {
   id: string;
   blob: Blob;

@@ -3,21 +3,32 @@ import {
   Calendar,
   Check,
   Download,
+  Minus,
+  Plus,
   RotateCcw,
+  RotateCw,
   Share2,
   SlidersHorizontal,
+  SmilePlus,
+  Trash2,
 } from 'lucide-react';
 import {
   CapturedPhotoRecord,
   FILM_FILTERS,
   FilmEffectSettings,
   FilterId,
+  PlacedSticker,
+  StickerId,
 } from '../types/film';
 import {
   exportProcessedJpeg,
   formatAnalogDateStamp,
   renderFilmEffectPipeline,
 } from '../utils/filmEngine';
+import {
+  getStickerPreviewDataUrl,
+  STICKER_TEMPLATES,
+} from '../utils/stickerEngine';
 
 interface PhotoEditorModalProps {
   rawCanvas: HTMLCanvasElement;
@@ -37,9 +48,21 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   onSaveToGallery,
 }) => {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const photoStageRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    uid: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
   const [filterId, setFilterId] = useState<FilterId>(initialFilterId);
   const [effects, setEffects] = useState<FilmEffectSettings>(initialEffects);
   const [showEffectsDrawer, setShowEffectsDrawer] = useState(false);
+  const [showStickersDrawer, setShowStickersDrawer] = useState(false);
+  const [stickers, setStickers] = useState<PlacedSticker[]>([]);
+  const [selectedStickerUid, setSelectedStickerUid] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [savedRecordId, setSavedRecordId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -48,6 +71,19 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   const activeFilter = useMemo(
     () => FILM_FILTERS.find((f) => f.id === filterId) ?? FILM_FILTERS[0],
     [filterId]
+  );
+
+  const stickerPreviews = useMemo(() => {
+    const map: Partial<Record<StickerId, string>> = {};
+    for (const tpl of STICKER_TEMPLATES) {
+      map[tpl.id] = getStickerPreviewDataUrl(tpl.id);
+    }
+    return map;
+  }, []);
+
+  const selectedSticker = useMemo(
+    () => stickers.find((s) => s.uid === selectedStickerUid) ?? null,
+    [stickers, selectedStickerUid]
   );
 
   // Generate live filter preview thumbnails from the captured raw frame
@@ -118,7 +154,85 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   };
 
   const buildProcessedExport = async () => {
-    return exportProcessedJpeg(rawCanvas, filterId, effects, capturedAt, 0.94);
+    return exportProcessedJpeg(rawCanvas, filterId, effects, capturedAt, 0.94, stickers);
+  };
+
+  const handleAddSticker = (stickerId: StickerId) => {
+    const offset = (stickers.length % 4) * 0.04 - 0.06;
+    const newSticker: PlacedSticker = {
+      uid: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      stickerId,
+      x: Math.min(0.82, Math.max(0.18, 0.5 + offset)),
+      y: Math.min(0.82, Math.max(0.18, 0.45 + offset)),
+      scale: 1,
+      rotation: 0,
+    };
+    setStickers((prev) => [...prev, newSticker]);
+    setSelectedStickerUid(newSticker.uid);
+    setShowStickersDrawer(false);
+    setSavedRecordId(null);
+  };
+
+  const updateSelectedSticker = (patch: Partial<PlacedSticker>) => {
+    if (!selectedStickerUid) return;
+    setStickers((prev) =>
+      prev.map((s) => (s.uid === selectedStickerUid ? { ...s, ...patch } : s))
+    );
+    setSavedRecordId(null);
+  };
+
+  const removeSelectedSticker = () => {
+    if (!selectedStickerUid) return;
+    setStickers((prev) => prev.filter((s) => s.uid !== selectedStickerUid));
+    setSelectedStickerUid(null);
+    setSavedRecordId(null);
+  };
+
+  const handleStickerPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    sticker: PlacedSticker
+  ) => {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setSelectedStickerUid(sticker.uid);
+    setShowEffectsDrawer(false);
+    setShowStickersDrawer(false);
+    dragStateRef.current = {
+      uid: sticker.uid,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: sticker.x,
+      origY: sticker.y,
+    };
+  };
+
+  const handleStickerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    const stage = photoStageRef.current;
+    if (!drag || !stage) return;
+
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dx = (e.clientX - drag.startX) / rect.width;
+    const dy = (e.clientY - drag.startY) / rect.height;
+
+    const nextX = Math.min(0.95, Math.max(0.05, drag.origX + dx));
+    const nextY = Math.min(0.95, Math.max(0.05, drag.origY + dy));
+
+    setStickers((prev) =>
+      prev.map((s) => (s.uid === drag.uid ? { ...s, x: nextX, y: nextY } : s))
+    );
+    setSavedRecordId(null);
+  };
+
+  const handleStickerPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStateRef.current) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      dragStateRef.current = null;
+    }
   };
 
   const handleSave = async () => {
@@ -207,14 +321,14 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden touch-manipulation">
+    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden touch-manipulation animate-modal-enter">
       {/* Top Bar */}
       <header className="pt-[env(safe-area-inset-top,0px)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#D8C8AD]/12 bg-[#171513]/95 shrink-0">
         <div className="h-14 flex items-center justify-between">
         <button
           type="button"
           onClick={onRetake}
-          className="min-h-[44px] px-3 -ml-2 flex items-center gap-1.5 rounded-lg text-sm font-medium text-[#D8C8AD] hover:text-[#F4EBDD] cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] px-3 -ml-2 flex items-center gap-1.5 rounded-lg text-sm font-medium text-[#D8C8AD] hover:text-[#F4EBDD] btn-tactile cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="w-4 h-4" />
           <span>Retake</span>
@@ -234,7 +348,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
               setSavedRecordId(null);
             }}
             aria-label="Toggle Date Stamp"
-            className={`min-h-[44px] px-2.5 flex items-center gap-1.5 rounded-lg text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] px-2.5 flex items-center gap-1.5 rounded-lg text-xs font-medium btn-tactile cursor-pointer whitespace-nowrap ${
               effects.dateStamp
                 ? 'text-[#E8B94F] bg-[#E8B94F]/12'
                 : 'text-[#D8C8AD] hover:text-[#F4EBDD]'
@@ -246,9 +360,31 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
 
           <button
             type="button"
-            onClick={() => setShowEffectsDrawer((v) => !v)}
+            onClick={() => {
+              setShowStickersDrawer((v) => !v);
+              setShowEffectsDrawer(false);
+            }}
+            aria-label="Add Stickers"
+            className={`min-h-[44px] min-w-[44px] sm:px-2.5 flex items-center justify-center gap-1.5 rounded-lg text-xs font-medium btn-tactile cursor-pointer whitespace-nowrap ${
+              showStickersDrawer
+                ? 'text-[#171513] bg-[#E8B94F]'
+                : stickers.length > 0
+                  ? 'text-[#E8B94F] bg-[#E8B94F]/12'
+                  : 'text-[#D8C8AD] hover:text-[#F4EBDD]'
+            }`}
+          >
+            <SmilePlus className="w-4 h-4" />
+            <span className="hidden sm:inline">Stickers</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowEffectsDrawer((v) => !v);
+              setShowStickersDrawer(false);
+            }}
             aria-label="Adjust Film Effects"
-            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg transition cursor-pointer ${
+            className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg btn-tactile cursor-pointer ${
               showEffectsDrawer
                 ? 'text-[#171513] bg-[#E8B94F]'
                 : 'text-[#D8C8AD] hover:text-[#F4EBDD]'
@@ -261,11 +397,54 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
       </header>
 
       {/* Captured Photo Canvas Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-6 bg-[#12100E] overflow-hidden">
-        <canvas
-          ref={previewCanvasRef}
-          className="max-w-full max-h-full w-auto h-auto rounded-xl shadow-2xl object-contain border border-[#D8C8AD]/15"
-        />
+      <div
+        onClick={() => setSelectedStickerUid(null)}
+        className="relative flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-6 bg-[#12100E] overflow-hidden"
+      >
+        <div
+          ref={photoStageRef}
+          className="relative inline-flex items-center justify-center max-w-full max-h-full rounded-xl overflow-hidden shadow-2xl border border-[#D8C8AD]/15"
+        >
+          <canvas
+            ref={previewCanvasRef}
+            className="block max-w-full max-h-full w-auto h-auto object-contain"
+          />
+
+          {/* Interactive Placed Stickers Overlay */}
+          {stickers.map((sticker) => {
+            const isSelected = sticker.uid === selectedStickerUid;
+            const src = stickerPreviews[sticker.stickerId];
+            if (!src) return null;
+            return (
+              <div
+                key={sticker.uid}
+                onPointerDown={(e) => handleStickerPointerDown(e, sticker)}
+                onPointerMove={handleStickerPointerMove}
+                onPointerUp={handleStickerPointerUp}
+                onPointerCancel={handleStickerPointerUp}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  left: `${sticker.x * 100}%`,
+                  top: `${sticker.y * 100}%`,
+                  width: '40.3%',
+                  transform: `translate(-50%, -50%) scale(${sticker.scale}) rotate(${sticker.rotation}deg)`,
+                }}
+                className={`absolute touch-none select-none cursor-grab active:cursor-grabbing rounded-lg transition-shadow duration-150 ${
+                  isSelected
+                    ? 'ring-2 ring-[#E8B94F] ring-offset-2 ring-offset-transparent shadow-lg'
+                    : ''
+                }`}
+              >
+                <img
+                  src={src}
+                  alt={sticker.stickerId}
+                  draggable={false}
+                  className="w-full h-auto block pointer-events-none select-none animate-gentle-pop"
+                />
+              </div>
+            );
+          })}
+        </div>
 
         {statusMessage && (
           <div
@@ -276,9 +455,132 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
           </div>
         )}
 
+        {/* Selected Sticker Mini Transform Controls */}
+        {selectedSticker && !showStickersDrawer && !showEffectsDrawer && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1 rounded-2xl border border-[#D8C8AD]/20 bg-[#1F1A17]/95 backdrop-blur-md px-2 py-1.5 shadow-2xl animate-tray-enter"
+          >
+            <button
+              type="button"
+              aria-label="Shrink sticker"
+              onClick={() =>
+                updateSelectedSticker({
+                  scale: Math.max(0.55, Number((selectedSticker.scale - 0.15).toFixed(2))),
+                })
+              }
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#F4EBDD] hover:bg-[#30251F] btn-tactile cursor-pointer"
+            >
+              <Minus className="w-4 h-4" />
+            </button>
+            <span className="font-mono-tabular text-[11px] text-[#E8B94F] px-1">
+              {Math.round(selectedSticker.scale * 100)}%
+            </span>
+            <button
+              type="button"
+              aria-label="Enlarge sticker"
+              onClick={() =>
+                updateSelectedSticker({
+                  scale: Math.min(1.85, Number((selectedSticker.scale + 0.15).toFixed(2))),
+                })
+              }
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#F4EBDD] hover:bg-[#30251F] btn-tactile cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+
+            <div className="w-px h-5 bg-[#D8C8AD]/15 mx-0.5" />
+
+            <button
+              type="button"
+              aria-label="Rotate sticker left"
+              onClick={() =>
+                updateSelectedSticker({
+                  rotation: Math.max(-45, selectedSticker.rotation - 10),
+                })
+              }
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#F4EBDD] hover:bg-[#30251F] btn-tactile cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Rotate sticker right"
+              onClick={() =>
+                updateSelectedSticker({
+                  rotation: Math.min(45, selectedSticker.rotation + 10),
+                })
+              }
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#F4EBDD] hover:bg-[#30251F] btn-tactile cursor-pointer"
+            >
+              <RotateCw className="w-4 h-4" />
+            </button>
+
+            <div className="w-px h-5 bg-[#D8C8AD]/15 mx-0.5" />
+
+            <button
+              type="button"
+              aria-label="Remove sticker"
+              onClick={removeSelectedSticker}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-red-400 hover:bg-red-500/15 btn-tactile cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Sticker Picker Drawer */}
+        {showStickersDrawer && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:w-96 rounded-2xl border border-[#D8C8AD]/20 bg-[#1F1A17]/95 backdrop-blur-md p-4 shadow-2xl space-y-3 animate-tray-enter"
+          >
+            <div className="flex items-center justify-between text-xs">
+              <div>
+                <span className="font-semibold text-[#F4EBDD]">Moment Stickers</span>
+                <p className="text-[11px] text-[#D8C8AD]/75 mt-0.5">
+                  Tap to place · Drag on photo to move
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStickersDrawer(false)}
+                className="min-h-[36px] px-2 text-[#E8B94F] font-medium cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto overscroll-contain pr-0.5">
+              {STICKER_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => handleAddSticker(tpl.id)}
+                  className="flex flex-col items-center gap-1.5 rounded-xl border border-[#D8C8AD]/15 bg-[#171513]/80 p-2.5 hover:border-[#E8B94F]/60 btn-tactile cursor-pointer"
+                >
+                  {stickerPreviews[tpl.id] && (
+                    <img
+                      src={stickerPreviews[tpl.id]}
+                      alt={tpl.label}
+                      className="w-full h-12 object-contain"
+                    />
+                  )}
+                  <span className="text-[11px] font-medium text-[#D8C8AD] truncate w-full text-center">
+                    {tpl.occasion}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Quick Inline Effects Overlay Drawer */}
         {showEffectsDrawer && (
-          <div className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:w-80 rounded-2xl border border-[#D8C8AD]/20 bg-[#1F1A17]/95 backdrop-blur-md p-4 shadow-2xl space-y-3 animate-gentle-pop">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-6 sm:w-80 rounded-2xl border border-[#D8C8AD]/20 bg-[#1F1A17]/95 backdrop-blur-md p-4 shadow-2xl space-y-3 animate-tray-enter"
+          >
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#F4EBDD]">Darkroom Adjustments</span>
               <button

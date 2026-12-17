@@ -100,7 +100,7 @@ export const FilmEffectsSheet: React.FC<FilmEffectsSheetProps> = ({
         role="dialog"
         aria-label="Film Effects and Camera Settings"
         onClick={(e) => e.stopPropagation()}
-        className="w-full lg:w-[420px] lg:h-full max-h-[86dvh] lg:max-h-full lg:pt-[env(safe-area-inset-top,0px)] flex flex-col rounded-t-3xl lg:rounded-none lg:rounded-l-2xl border-t lg:border-t-0 lg:border-l border-[#D8C8AD]/18 bg-[#1F1A17] text-[#F4EBDD] shadow-2xl animate-gentle-pop touch-manipulation"
+        className="w-full lg:w-[420px] lg:h-full max-h-[86dvh] lg:max-h-full lg:pt-[env(safe-area-inset-top,0px)] flex flex-col rounded-t-3xl lg:rounded-none lg:rounded-l-2xl border-t lg:border-t-0 lg:border-l border-[#D8C8AD]/18 bg-[#1F1A17] text-[#F4EBDD] shadow-2xl animate-tray-enter touch-manipulation"
       >
         {/* Mobile grab handle */}
         <div className="lg:hidden pt-3 pb-1 flex justify-center">

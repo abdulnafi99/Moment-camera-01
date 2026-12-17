@@ -1,4 +1,5 @@
-import { DateStampFormat, FilmEffectSettings, FilterId } from '../types/film';
+import { DateStampFormat, FilmEffectSettings, FilterId, PlacedSticker } from '../types/film';
+import { drawPlacedStickersOnCanvas } from './stickerEngine';
 
 /**
  * Film Color Science Profile
@@ -497,7 +498,8 @@ export async function exportProcessedJpeg(
   filterId: FilterId,
   effects: FilmEffectSettings,
   timestamp: number,
-  quality = 0.94
+  quality = 0.94,
+  stickers: PlacedSticker[] = []
 ): Promise<{ blob: Blob; thumbnailBlob: Blob; width: number; height: number }> {
   const fullCanvas = document.createElement('canvas');
   fullCanvas.width = rawSourceCanvas.width;
@@ -508,6 +510,13 @@ export async function exportProcessedJpeg(
     timestamp,
     animateGrain: false,
   });
+
+  if (stickers.length > 0) {
+    const fullCtx = fullCanvas.getContext('2d');
+    if (fullCtx) {
+      drawPlacedStickersOnCanvas(fullCtx, stickers, fullCanvas.width, fullCanvas.height);
+    }
+  }
 
   const thumbWidth = 360;
   const thumbHeight = Math.round((rawSourceCanvas.height / rawSourceCanvas.width) * thumbWidth);

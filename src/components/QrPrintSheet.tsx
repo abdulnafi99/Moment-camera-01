@@ -4,9 +4,10 @@ import { parseGoogleDriveFolderId, WeddingEventConfig } from '../types/wedding';
 
 interface QrPrintSheetProps {
   config: WeddingEventConfig;
+  eventId?: string;
 }
 
-export const QrPrintSheet: React.FC<QrPrintSheetProps> = ({ config }) => {
+export const QrPrintSheet: React.FC<QrPrintSheetProps> = ({ config, eventId }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 
   const guestShareUrl = useMemo(() => {
@@ -14,6 +15,9 @@ export const QrPrintSheet: React.FC<QrPrintSheetProps> = ({ config }) => {
       typeof window !== 'undefined'
         ? `${window.location.origin}/kahwin.html`
         : 'https://kodak-moments.app/kahwin.html';
+    if (eventId && eventId.trim()) {
+      return `${base}?event=${encodeURIComponent(eventId.trim())}`;
+    }
     const params = new URLSearchParams();
     if (config.coupleName.trim()) params.set('couple', config.coupleName.trim());
     if (config.weddingDate.trim()) params.set('date', config.weddingDate.trim());
@@ -25,7 +29,7 @@ export const QrPrintSheet: React.FC<QrPrintSheetProps> = ({ config }) => {
     }
     const query = params.toString();
     return query ? `${base}?${query}` : base;
-  }, [config]);
+  }, [config, eventId]);
 
   useEffect(() => {
     QRCode.toDataURL(guestShareUrl, {

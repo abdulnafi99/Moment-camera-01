@@ -1,0 +1,123 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidDriveFolder(val) {
+      return val is string &&
+        val.size() <= 500 &&
+        (val == '' || val.matches('^https://.*') || val.matches('^[a-zA-Z0-9_\\-]{15,128}$'));
+    }
+
+    function isValidWebhookUrl(val) {
+      return val is string &&
+        val.size() <= 500 &&
+        (val == '' || val.matches('^https://.*'));
+    }
+
+    function isValidWeddingEvent(data, eventId) {
+      return data.keys().hasAll([
+          'eventId',
+          'ownerUid',
+          'coupleName',
+          'weddingDate',
+          'disposableEnabled',
+          'disposableLimit',
+          'driveFolderUrl',
+          'driveWebhookUrl',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventId',
+          'ownerUid',
+          'coupleName',
+          'weddingDate',
+          'disposableEnabled',
+          'disposableLimit',
+          'driveFolderUrl',
+          'driveWebhookUrl',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.eventId is string &&
+        data.eventId == eventId &&
+        isValidId(data.eventId) &&
+        data.ownerUid is string &&
+        data.ownerUid.size() > 0 &&
+        data.ownerUid.size() <= 128 &&
+        data.ownerUid == request.auth.uid &&
+        data.coupleName is string &&
+        data.coupleName.size() >= 1 &&
+        data.coupleName.size() <= 60 &&
+        data.weddingDate is string &&
+        data.weddingDate.size() >= 1 &&
+        data.weddingDate.size() <= 32 &&
+        data.disposableEnabled is bool &&
+        data.disposableLimit is int &&
+        data.disposableLimit >= 1 &&
+        data.disposableLimit <= 50 &&
+        isValidDriveFolder(data.driveFolderUrl) &&
+        isValidWebhookUrl(data.driveWebhookUrl) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /wedding_events/{eventId} {
+      // Single-document get by exact eventId allows QR guests to load event config without login.
+      // No PII is stored in wedding_events.
+      allow get: if isValidId(eventId);
+
+      // Only the verified authenticated owner can query/list their own events.
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidWeddingEvent(incoming(), eventId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(eventId) &&
+        isValidWeddingEvent(incoming(), eventId) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().eventId == existing().eventId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'coupleName',
+          'weddingDate',
+          'disposableEnabled',
+          'disposableLimit',
+          'driveFolderUrl',
+          'driveWebhookUrl',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(eventId) &&
+        existing().ownerUid == request.auth.uid;
+    }
+  }
+}

@@ -1,14 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { User } from 'firebase/auth';
 import QRCode from 'qrcode';
 import {
   Check,
   ChevronDown,
   ChevronUp,
+  Cloud,
+  CloudUpload,
   Copy,
   Download,
   FolderUp,
   Heart,
   Lock,
+  LogIn,
+  LogOut,
   Printer,
   QrCode,
   RotateCcw,
@@ -23,6 +28,7 @@ import {
   WeddingEventConfig,
 } from '../types/wedding';
 import { exportQrTableCardPng } from '../utils/polaroidEngine';
+import { CloudWeddingEventRecord, sanitizeEventId } from '../utils/weddingCloud';
 
 const UI_MOCKUP_URL = '/src/assets/images/walimatul_urus_mockup_1797483906000.jpg';
 
@@ -34,6 +40,16 @@ interface WeddingKitModalProps {
   onChangeConfig: (next: WeddingEventConfig) => void;
   disposableUsed: number;
   onResetDisposable: () => void;
+  activeEventId: string;
+  cloudUser: User | null;
+  ownerEvents: CloudWeddingEventRecord[];
+  cloudBusy: boolean;
+  cloudStatusMsg: string | null;
+  cloudErrorMsg: string | null;
+  onSignInCloud: () => void;
+  onSignOutCloud: () => void;
+  onSaveToCloud: (eventId: string) => void;
+  onSelectCloudEvent: (eventId: string) => void;
 }
 
 type KitTab = 'qr' | 'settings' | 'promo';
@@ -46,6 +62,16 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
   onChangeConfig,
   disposableUsed,
   onResetDisposable,
+  activeEventId,
+  cloudUser,
+  ownerEvents,
+  cloudBusy,
+  cloudStatusMsg,
+  cloudErrorMsg,
+  onSignInCloud,
+  onSignOutCloud,
+  onSaveToCloud,
+  onSelectCloudEvent,
 }) => {
   const [activeTab, setActiveTab] = useState<KitTab>(initialTab);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -57,13 +83,17 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [showDriveScriptGuide, setShowDriveScriptGuide] = useState(false);
+  const [eventCodeDraft, setEventCodeDraft] = useState<string>('');
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
       setPinError(null);
+      setEventCodeDraft(
+        activeEventId || sanitizeEventId(config.coupleName || 'walimatul-urus')
+      );
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, activeEventId]);
 
   const parsedDriveFolderId = useMemo(
     () => parseGoogleDriveFolderId(config.driveFolderUrl || ''),
@@ -75,6 +105,9 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
       typeof window !== 'undefined'
         ? `${window.location.origin}/kahwin.html`
         : 'https://kodak-moments.app/kahwin.html';
+    if (activeEventId && activeEventId.trim()) {
+      return `${base}?event=${encodeURIComponent(activeEventId.trim())}`;
+    }
     const params = new URLSearchParams();
     if (config.coupleName.trim()) params.set('couple', config.coupleName.trim());
     if (config.weddingDate.trim()) params.set('date', config.weddingDate.trim());
@@ -85,7 +118,7 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
     }
     const query = params.toString();
     return query ? `${base}?${query}` : base;
-  }, [config, parsedDriveFolderId]);
+  }, [config, parsedDriveFolderId, activeEventId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -580,6 +613,132 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
                     </div>
                   )}
                 </div>
+              </div>
+
+              {/* Cloud Sync (Firebase Firestore) */}
+              <div className="rounded-2xl border border-[#C8A45D]/60 bg-[#FDFBF6] p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-[#C8A45D]/20 text-[#9C7D40] flex items-center justify-center shrink-0">
+                      <Cloud className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#2C2824]">
+                        Simpanan Awan (Cloud Sync)
+                      </h3>
+                      <p className="text-xs text-[#5F7464] leading-relaxed">
+                        Simpan pautan Drive, Apps Script &amp; tetapan ke awan supaya terus kekal apabila dibuka di telefon atau melalui kod QR.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {!cloudUser ? (
+                  <button
+                    type="button"
+                    onClick={onSignInCloud}
+                    disabled={cloudBusy}
+                    className="w-full min-h-[44px] rounded-xl bg-[#5F7464] hover:bg-[#4E6153] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    <span>
+                      {cloudBusy ? 'Menyambung…' : 'Log Masuk Google untuk Simpan ke Awan'}
+                    </span>
+                  </button>
+                ) : (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E5DEC9] bg-[#FAF6EE] px-3 py-2">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold text-[#5F7464]">Akaun Awan Aktif</p>
+                        <p className="text-xs text-[#2C2824] truncate">
+                          {cloudUser.email || cloudUser.displayName || 'Akaun Google'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onSignOutCloud}
+                        disabled={cloudBusy}
+                        className="min-h-[34px] px-2.5 rounded-lg border border-[#D8CBB4] bg-white text-[11px] font-semibold text-[#4A453E] flex items-center gap-1 shrink-0 cursor-pointer"
+                      >
+                        <LogOut className="w-3 h-3" />
+                        <span>Log Keluar</span>
+                      </button>
+                    </div>
+
+                    {ownerEvents.length > 0 && (
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="kit-cloud-select"
+                          className="block text-xs font-semibold text-[#4A453E]"
+                        >
+                          Muatkan Majlis Tersimpan di Awan
+                        </label>
+                        <select
+                          id="kit-cloud-select"
+                          value={activeEventId || ''}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setEventCodeDraft(e.target.value);
+                              onSelectCloudEvent(e.target.value);
+                            }
+                          }}
+                          className="w-full min-h-[42px] rounded-xl border border-[#D8CBB4] bg-white px-3 text-sm text-[#2C2824] focus:outline-none focus:border-[#5F7464]"
+                        >
+                          <option value="">-- Pilih majlis tersimpan --</option>
+                          {ownerEvents.map((ev) => (
+                            <option key={ev.eventId} value={ev.eventId}>
+                              {ev.config.coupleName} ({ev.eventId})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="kit-event-code"
+                        className="block text-xs font-semibold text-[#4A453E]"
+                      >
+                        Kod Majlis (Pautan QR Ringkas)
+                      </label>
+                      <input
+                        id="kit-event-code"
+                        type="text"
+                        maxLength={64}
+                        value={eventCodeDraft}
+                        onChange={(e) => setEventCodeDraft(e.target.value)}
+                        placeholder="aiman-hana"
+                        className="w-full min-h-[44px] rounded-xl border border-[#D8CBB4] bg-white px-3.5 py-2 text-base font-mono-tabular text-[#2C2824] focus:outline-none focus:border-[#5F7464]"
+                      />
+                      <p className="text-[11px] text-[#5F7464]">
+                        Digunakan dalam URL QR: ?event={sanitizeEventId(eventCodeDraft || config.coupleName)}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onSaveToCloud(eventCodeDraft)}
+                      disabled={cloudBusy}
+                      className="w-full min-h-[44px] rounded-xl bg-[#C8A45D] hover:bg-[#b5924d] text-[#2C2824] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      <CloudUpload className="w-4 h-4" />
+                      <span>
+                        {cloudBusy ? 'Menyimpan ke Awan…' : 'Simpan Tetapan ke Awan'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {cloudStatusMsg && (
+                  <p className="text-xs font-medium text-[#5F7464] leading-relaxed">
+                    {cloudStatusMsg}
+                  </p>
+                )}
+                {cloudErrorMsg && (
+                  <p className="text-xs font-medium text-red-700 leading-relaxed">
+                    {cloudErrorMsg}
+                  </p>
+                )}
               </div>
 
               <button

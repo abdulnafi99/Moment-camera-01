@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
+import { auth, googleProvider } from './firebase';
 import { CapturedPhotoRecord } from './types/film';
 import { DEFAULT_WEDDING_CONFIG, WeddingEventConfig } from './types/wedding';
 import {
@@ -6,6 +13,13 @@ import {
   getAllPhotosFromGallery,
   savePhotoToGallery,
 } from './utils/galleryDb';
+import {
+  CloudWeddingEventRecord,
+  isValidEventIdFormat,
+  loadOwnerWeddingEvents,
+  loadWeddingEventById,
+  saveWeddingEventToCloud,
+} from './utils/weddingCloud';
 import { GalleryModal } from './components/GalleryModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { QrPrintSheet } from './components/QrPrintSheet';
@@ -33,6 +47,36 @@ export default function WeddingApp() {
   const [isWeddingKitOpen, setIsWeddingKitOpen] = useState<boolean>(false);
   const [kitInitialTab, setKitInitialTab] = useState<'qr' | 'settings' | 'promo'>('qr');
   const [galleryPhotos, setGalleryPhotos] = useState<CapturedPhotoRecord[]>([]);
+
+  const urlEventParam = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const raw = new URLSearchParams(window.location.search).get('event') || '';
+    return isValidEventIdFormat(raw.trim()) ? raw.trim() : '';
+  }, []);
+
+  const [activeEventId, setActiveEventId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const fromUrl = new URLSearchParams(window.location.search).get('event') || '';
+    if (isValidEventIdFormat(fromUrl.trim())) return fromUrl.trim();
+    try {
+      const saved = window.localStorage.getItem('km_wedding_event_id') || '';
+      return isValidEventIdFormat(saved.trim()) ? saved.trim() : '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [ownerEvents, setOwnerEvents] = useState<CloudWeddingEventRecord[]>([]);
+  const [cloudBusy, setCloudBusy] = useState<boolean>(false);
+  const [cloudStatusMsg, setCloudStatusMsg] = useState<string | null>(null);
+  const [cloudErrorMsg, setCloudErrorMsg] = useState<string | null>(null);
+  const [cloudBoundaryError, setCloudBoundaryError] = useState<Error | null>(null);
+
+  if (cloudBoundaryError) {
+    throw cloudBoundaryError;
+  }
 
   const [weddingConfig, setWeddingConfig] = useState<WeddingEventConfig>(() => {
     let base = { ...DEFAULT_WEDDING_CONFIG };
@@ -76,6 +120,163 @@ export default function WeddingApp() {
       // Ignore storage errors
     }
   }, [weddingConfig]);
+
+  useEffect(() => {
+    try {
+      if (activeEventId) {
+        window.localStorage.setItem('km_wedding_event_id', activeEventId);
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('event') !== activeEventId) {
+          url.searchParams.set('event', activeEventId);
+          window.history.replaceState({}, '', url.toString());
+        }
+      } else {
+        window.localStorage.removeItem('km_wedding_event_id');
+      }
+    } catch {
+      // Ignore storage/history errors
+    }
+  }, [activeEventId]);
+
+  // Listen to Firebase Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCloudUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  // Load event settings from Firestore once when activeEventId is set (e.g., via ?event= QR scan)
+  useEffect(() => {
+    if (!activeEventId) return;
+    let cancelled = false;
+    loadWeddingEventById(activeEventId)
+      .then((record) => {
+        if (cancelled || !record) return;
+        setWeddingConfig(record.config);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCloudBoundaryError(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeEventId]);
+
+  // When host signs in, load all their saved cloud events and auto-apply if no explicit URL event forced
+  useEffect(() => {
+    if (!authReady || !cloudUser) {
+      setOwnerEvents([]);
+      return;
+    }
+    let cancelled = false;
+    loadOwnerWeddingEvents(cloudUser.uid)
+      .then((events) => {
+        if (cancelled) return;
+        setOwnerEvents(events);
+        if (events.length > 0 && !urlEventParam) {
+          const matched = activeEventId
+            ? events.find((e) => e.eventId === activeEventId)
+            : undefined;
+          const chosen = matched || events[0];
+          setActiveEventId(chosen.eventId);
+          setWeddingConfig(chosen.config);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCloudBoundaryError(err instanceof Error ? err : new Error(String(err)));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, cloudUser, urlEventParam]);
+
+  const handleSignInCloud = useCallback(async () => {
+    setCloudErrorMsg(null);
+    setCloudStatusMsg(null);
+    setCloudBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      setCloudStatusMsg('Berjaya log masuk akaun Google.');
+    } catch (error) {
+      const code = (error as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user') {
+        setCloudErrorMsg('Log masuk dibatalkan.');
+      } else {
+        setCloudErrorMsg('Gagal log masuk Google. Sila cuba lagi.');
+      }
+    } finally {
+      setCloudBusy(false);
+    }
+  }, []);
+
+  const handleSignOutCloud = useCallback(async () => {
+    setCloudErrorMsg(null);
+    setCloudStatusMsg(null);
+    setCloudBusy(true);
+    try {
+      await signOut(auth);
+      setCloudStatusMsg('Telah log keluar daripada akaun awan.');
+    } finally {
+      setCloudBusy(false);
+    }
+  }, []);
+
+  const handleSaveToCloud = useCallback(
+    async (targetEventId: string) => {
+      if (!cloudUser) {
+        setCloudErrorMsg('Sila log masuk Google dahulu untuk simpan ke awan.');
+        return;
+      }
+      setCloudErrorMsg(null);
+      setCloudStatusMsg(null);
+      setCloudBusy(true);
+      try {
+        const res = await saveWeddingEventToCloud(
+          targetEventId,
+          cloudUser.uid,
+          weddingConfig
+        );
+        if (res.ok === false) {
+          setCloudErrorMsg(
+            res.reason === 'taken_by_other'
+              ? 'Kod Majlis ini sudah digunakan akaun lain. Sila tukar Kod Majlis lain (cth: tambah tahun).'
+              : 'Pautan Google Drive / Apps Script mesti bermula dengan https://.'
+          );
+          return;
+        }
+        setActiveEventId(res.eventId);
+        setWeddingConfig(res.config);
+        const refreshed = await loadOwnerWeddingEvents(cloudUser.uid);
+        setOwnerEvents(refreshed);
+        setCloudStatusMsg(
+          `Disimpan ke awan! Buka di telefon atau imbas QR (${res.eventId}) — tetapan & link Drive dimuatkan automatik.`
+        );
+      } catch (err) {
+        setCloudBoundaryError(err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        setCloudBusy(false);
+      }
+    },
+    [cloudUser, weddingConfig]
+  );
+
+  const handleSelectCloudEvent = useCallback(
+    (eventId: string) => {
+      const found = ownerEvents.find((e) => e.eventId === eventId);
+      if (!found) return;
+      setActiveEventId(found.eventId);
+      setWeddingConfig(found.config);
+      setCloudErrorMsg(null);
+      setCloudStatusMsg(`Tetapan majlis "${found.eventId}" dimuatkan daripada awan.`);
+    },
+    [ownerEvents]
+  );
 
   useEffect(() => {
     try {
@@ -325,6 +526,16 @@ export default function WeddingApp() {
           onChangeConfig={setWeddingConfig}
           disposableUsed={disposableUsed}
           onResetDisposable={handleResetDisposable}
+          activeEventId={activeEventId}
+          cloudUser={cloudUser}
+          ownerEvents={ownerEvents}
+          cloudBusy={cloudBusy}
+          cloudStatusMsg={cloudStatusMsg}
+          cloudErrorMsg={cloudErrorMsg}
+          onSignInCloud={handleSignInCloud}
+          onSignOutCloud={handleSignOutCloud}
+          onSaveToCloud={handleSaveToCloud}
+          onSelectCloudEvent={handleSelectCloudEvent}
         />
 
         <GalleryModal
@@ -335,7 +546,7 @@ export default function WeddingApp() {
         />
       </div>
 
-      <QrPrintSheet config={weddingConfig} />
+      <QrPrintSheet config={weddingConfig} eventId={activeEventId} />
     </>
   );
 }

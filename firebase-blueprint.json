@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "WeddingEvent": {
+      "title": "WeddingEvent",
+      "description": "Walimatul Urus Polaroid camera event configuration synced across host devices and QR guests.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "description": "URL-safe event code used in QR links",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wedding event owner"
+        },
+        "coupleName": {
+          "type": "string",
+          "description": "Couple display title on the Polaroid frame and QR card",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "weddingDate": {
+          "type": "string",
+          "description": "Event date displayed on the Polaroid frame and QR card",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "disposableEnabled": {
+          "type": "boolean",
+          "description": "Whether Disposable Mode per-guest shot limit is enabled"
+        },
+        "disposableLimit": {
+          "type": "integer",
+          "description": "Maximum number of shots allowed per guest when Disposable Mode is enabled"
+        },
+        "driveFolderUrl": {
+          "type": "string",
+          "description": "Google Drive folder link or folder ID for auto-uploaded guest Polaroids",
+          "maxLength": 500
+        },
+        "driveWebhookUrl": {
+          "type": "string",
+          "description": "Google Apps Script Web App URL for guest auto-upload",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the event was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the event was last updated"
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerUid",
+        "coupleName",
+        "weddingDate",
+        "disposableEnabled",
+        "disposableLimit",
+        "driveFolderUrl",
+        "driveWebhookUrl",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/wedding_events/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/WeddingEvent"
+      },
+      "description": "Stores couple settings, Disposable Mode state, and Google Drive upload links per eventId."
+    }
+  }
+}

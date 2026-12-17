@@ -1,0 +1,459 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  Check,
+  Copy,
+  Download,
+  Heart,
+  Printer,
+  QrCode,
+  RotateCcw,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  WEDDING_SALES_COPY,
+  WeddingEventConfig,
+} from '../types/wedding';
+import { exportQrTableCardPng } from '../utils/polaroidEngine';
+
+const UI_MOCKUP_URL = '/src/assets/images/walimatul_urus_mockup_1797483906000.jpg';
+
+interface WeddingKitModalProps {
+  isOpen: boolean;
+  initialTab?: KitTab;
+  onClose: () => void;
+  config: WeddingEventConfig;
+  onChangeConfig: (next: WeddingEventConfig) => void;
+  disposableUsed: number;
+  onResetDisposable: () => void;
+}
+
+type KitTab = 'qr' | 'settings' | 'promo';
+
+export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
+  isOpen,
+  initialTab = 'qr',
+  onClose,
+  config,
+  onChangeConfig,
+  disposableUsed,
+  onResetDisposable,
+}) => {
+  const [activeTab, setActiveTab] = useState<KitTab>(initialTab);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [downloadingCard, setDownloadingCard] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
+
+  const guestShareUrl = useMemo(() => {
+    const base =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/kahwin.html`
+        : 'https://kodak-moments.app/kahwin.html';
+    const params = new URLSearchParams();
+    if (config.coupleName.trim()) params.set('couple', config.coupleName.trim());
+    if (config.weddingDate.trim()) params.set('date', config.weddingDate.trim());
+    if (config.disposableEnabled) params.set('disposable', '1');
+    const query = params.toString();
+    return query ? `${base}?${query}` : base;
+  }, [config]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    QRCode.toDataURL(guestShareUrl, {
+      width: 360,
+      margin: 2,
+      color: {
+        dark: '#2C2824',
+        light: '#FFFFFF',
+      },
+      errorCorrectionLevel: 'M',
+    })
+      .then(setQrDataUrl)
+      .catch(() => {});
+  }, [isOpen, guestShareUrl]);
+
+  if (!isOpen) return null;
+
+  const handleCopy = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((cur) => (cur === key ? null : cur));
+      }, 2200);
+    } catch {
+      // Fallback ignored if clipboard denied
+    }
+  };
+
+  const handleDownloadQrCardPng = async () => {
+    if (downloadingCard) return;
+    setDownloadingCard(true);
+    try {
+      const blob = await exportQrTableCardPng(config, guestShareUrl);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const slug = (config.coupleName || 'walimatul-urus')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-');
+      link.href = url;
+      link.download = `kad-meja-qr-${slug}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } finally {
+      setDownloadingCard(false);
+    }
+  };
+
+  const handlePrintPdf = () => {
+    window.print();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs print:hidden"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-label="Kit Walimatul Urus, Kad Meja QR dan Promosi"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#C8A45D]/35 bg-[#FAF6EE] text-[#2C2824] shadow-2xl animate-modal-enter overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#D8CBB4] bg-[#FDFBF6]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#5F7464]/15 flex items-center justify-center text-[#5F7464] shrink-0">
+              <Heart className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="font-display text-base sm:text-lg font-semibold text-[#2C2824] truncate">
+                Kit Walimatul Urus &amp; Kad Meja QR
+              </h2>
+              <p className="text-xs text-[#5F7464] truncate">
+                {config.coupleName} · {config.weddingDate}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#5F7464] hover:bg-[#5F7464]/10 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="px-5 pt-3 pb-2 bg-[#FDFBF6] border-b border-[#E5DEC9] grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('qr')}
+            className={`min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+              activeTab === 'qr'
+                ? 'bg-[#5F7464] text-white'
+                : 'bg-[#FAF6EE] text-[#5F7464] border border-[#D8CBB4]'
+            }`}
+          >
+            Kad Meja QR
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            className={`min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+              activeTab === 'settings'
+                ? 'bg-[#5F7464] text-white'
+                : 'bg-[#FAF6EE] text-[#5F7464] border border-[#D8CBB4]'
+            }`}
+          >
+            Tetapan &amp; Disposable
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('promo')}
+            className={`min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+              activeTab === 'promo'
+                ? 'bg-[#5F7464] text-white'
+                : 'bg-[#FAF6EE] text-[#5F7464] border border-[#D8CBB4]'
+            }`}
+          >
+            Promosi RM49 &amp; Mockup
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] space-y-5">
+          {activeTab === 'qr' && (
+            <div className="space-y-4">
+              {/* Live Printable QR Table Card Preview */}
+              <div className="max-w-sm mx-auto rounded-2xl border-2 border-[#C8A45D] bg-[#FAF6EE] p-5 text-center shadow-sm space-y-3">
+                <p className="text-[11px] font-semibold tracking-widest text-[#5F7464] uppercase">
+                  Walimatul Urus
+                </p>
+                <h3 className="font-display text-2xl font-semibold text-[#2C2824]">
+                  {config.coupleName || 'Aiman & Hana'}
+                </h3>
+                <p className="font-mono-tabular text-xs text-[#9C7D40]">
+                  {config.weddingDate || '17.12.2026'}
+                </p>
+                <div className="w-20 h-[1px] bg-[#C8A45D]/60 mx-auto" />
+                <p className="font-display text-lg font-semibold text-[#2C2824]">
+                  Scan &amp; Snap Kenangan Kami!
+                </p>
+                <div className="mx-auto w-44 h-44 rounded-xl border-2 border-[#C8A45D] bg-white p-2 flex items-center justify-center">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt="Kod QR Meja Tetamu"
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <QrCode className="w-12 h-12 text-[#5F7464]" />
+                  )}
+                </div>
+                <p className="text-[11px] text-[#4A453E] leading-relaxed">
+                  Imbas QR guna kamera telefon · Tangkap Polaroid 1:1 · Tulis ucapan &amp; simpan PNG
+                </p>
+                {config.disposableEnabled && (
+                  <p className="font-mono-tabular text-[11px] font-semibold text-[#5F7464]">
+                    MOD DISPOSABLE · HAD {config.disposableLimit} KEPING / TETAMU
+                  </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleDownloadQrCardPng}
+                  disabled={downloadingCard}
+                  className="min-h-[46px] rounded-xl bg-[#5F7464] hover:bg-[#4E6153] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{downloadingCard ? 'Menjana PNG…' : 'Muat Turun Kad QR (PNG)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePrintPdf}
+                  className="min-h-[46px] rounded-xl border border-[#C8A45D] bg-[#F5ECD8] hover:bg-[#ede1c7] text-[#2C2824] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-[#9C7D40]" />
+                  <span>Cetak / Simpan PDF</span>
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-[#D8CBB4] bg-[#FDFBF6] p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold text-[#5F7464]">Pautan Terus Tetamu</p>
+                  <p className="font-mono-tabular text-[11px] text-[#4A453E] truncate">
+                    {guestShareUrl}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleCopy('qr-link', guestShareUrl)}
+                  className="min-h-[38px] px-3 rounded-lg border border-[#D8CBB4] bg-white text-xs font-semibold text-[#2C2824] flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  {copiedKey === 'qr-link' ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#5F7464]" />
+                      <span>Disalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Salin</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'settings' && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="kit-couple-name"
+                  className="block text-xs font-semibold text-[#4A453E]"
+                >
+                  Tajuk Nama Pengantin
+                </label>
+                <input
+                  id="kit-couple-name"
+                  type="text"
+                  maxLength={40}
+                  value={config.coupleName}
+                  onChange={(e) =>
+                    onChangeConfig({ ...config, coupleName: e.target.value })
+                  }
+                  placeholder="Aiman & Hana"
+                  className="w-full min-h-[44px] rounded-xl border border-[#D8CBB4] bg-white px-3.5 py-2 text-base text-[#2C2824] focus:outline-none focus:border-[#5F7464]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="kit-wedding-date"
+                  className="block text-xs font-semibold text-[#4A453E]"
+                >
+                  Tarikh Majlis
+                </label>
+                <input
+                  id="kit-wedding-date"
+                  type="text"
+                  maxLength={24}
+                  value={config.weddingDate}
+                  onChange={(e) =>
+                    onChangeConfig({ ...config, weddingDate: e.target.value })
+                  }
+                  placeholder="17.12.2026"
+                  className="w-full min-h-[44px] rounded-xl border border-[#D8CBB4] bg-white px-3.5 py-2 text-base text-[#2C2824] focus:outline-none focus:border-[#5F7464]"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[#D8CBB4] bg-[#FDFBF6] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#2C2824]">
+                      Mod &ldquo;Disposable&rdquo; Majlis
+                    </h3>
+                    <p className="text-xs text-[#5F7464] leading-relaxed">
+                      Hadkan 5 keping gambar per tetamu supaya setiap tangkapan lebih bermakna.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={config.disposableEnabled}
+                    onClick={() =>
+                      onChangeConfig({
+                        ...config,
+                        disposableEnabled: !config.disposableEnabled,
+                      })
+                    }
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full cursor-pointer ${
+                      config.disposableEnabled ? 'bg-[#5F7464]' : 'bg-[#D8CBB4]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
+                        config.disposableEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {config.disposableEnabled && (
+                  <div className="pt-2 border-t border-[#E5DEC9] flex items-center justify-between gap-2 text-xs">
+                    <span className="font-mono-tabular text-[#4A453E]">
+                      Digunakan: {disposableUsed} / {config.disposableLimit} keping
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onResetDisposable}
+                      className="min-h-[36px] px-3 rounded-lg border border-[#D8CBB4] bg-white text-xs font-semibold text-[#5F7464] flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Gulungan</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full min-h-[46px] rounded-xl bg-[#5F7464] hover:bg-[#4E6153] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Kembali ke Kamera Polaroid</span>
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'promo' && (
+            <div className="space-y-5">
+              {/* Prompt 2 UI Mockup Showcase */}
+              <div className="rounded-2xl border border-[#D8CBB4] bg-[#FDFBF6] p-4 flex flex-col sm:flex-row items-center gap-4">
+                <img
+                  src={UI_MOCKUP_URL}
+                  alt="Mockup UI Aplikasi Wedding Guest Polaroid Camera"
+                  className="w-36 rounded-xl border border-[#C8A45D]/45 shadow-md shrink-0 object-cover"
+                />
+                <div className="space-y-2.5 text-center sm:text-left">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5F7464]">
+                    Pakej Sekali Bayar · Bermula RM49
+                  </span>
+                  <h3 className="font-display text-lg font-semibold text-[#2C2824]">
+                    Visual Mockup Promosi &amp; Poster
+                  </h3>
+                  <p className="text-xs text-[#4A453E] leading-relaxed">
+                    Gunakan imej mockup 9:16 tema Walimatul Urus (Ivory, Sage Green &amp; Champagne Gold) di bawah bersama skrip jualan untuk bakal pengantin di Malaysia.
+                  </p>
+                  <a
+                    href={UI_MOCKUP_URL}
+                    download="mockup-wedding-polaroid-walimatul-urus.jpg"
+                    className="inline-flex min-h-[40px] px-4 rounded-xl bg-[#5F7464] text-white text-xs font-semibold items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Muat Turun Mockup</span>
+                  </a>
+                </div>
+              </div>
+
+              {/* Prompt 3 Sales Copywriting Cards */}
+              <div className="space-y-3">
+                {WEDDING_SALES_COPY.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl border border-[#D8CBB4] bg-[#FDFBF6] p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-[#2C2824]">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-[#5F7464]">{item.channel}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(item.id, item.body)}
+                        className="min-h-[38px] px-3 rounded-lg border border-[#C8A45D]/50 bg-[#F5ECD8] text-xs font-semibold text-[#2C2824] flex items-center gap-1.5 cursor-pointer shrink-0"
+                      >
+                        {copiedKey === item.id ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-[#5F7464]" />
+                            <span>Disalin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Salin Teks</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <pre className="whitespace-pre-wrap font-sans text-xs text-[#4A453E] leading-relaxed bg-[#FAF6EE] rounded-xl p-3 border border-[#E5DEC9]">
+                      {item.body}
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -12,7 +12,15 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+          'wedding-icon.svg',
+          'manifest-wedding.webmanifest',
+        ],
         manifest: {
           id: '/',
           name: 'KODAK MOMENTS',
@@ -49,7 +57,8 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          navigateFallback: null,
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,webmanifest}'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -86,6 +95,39 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      {
+        name: 'kahwin-route-and-manifest',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            if (req.url === '/kahwin' || req.url === '/kahwin/') {
+              req.url = '/kahwin.html';
+            } else if (req.url?.startsWith('/kahwin?')) {
+              req.url = `/kahwin.html${req.url.slice('/kahwin'.length)}`;
+            }
+            next();
+          });
+        },
+        transformIndexHtml: {
+          order: 'post',
+          handler(html, ctx) {
+            if (ctx.filename.endsWith('kahwin.html')) {
+              return html.replace(/<link[^>]*href="\/manifest\.webmanifest"[^>]*>\s*/gi, '');
+            }
+            return html;
+          },
+        },
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const builtKahwin = path.resolve(__dirname, 'dist/kahwin.html');
+          if (fs.existsSync(builtKahwin)) {
+            const html = fs.readFileSync(builtKahwin, 'utf8');
+            const cleaned = html.replace(/<link[^>]*href="\/manifest\.webmanifest"[^>]*>\s*/gi, '');
+            if (cleaned !== html) {
+              fs.writeFileSync(builtKahwin, cleaned, 'utf8');
+            }
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -105,6 +147,14 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          kahwin: path.resolve(__dirname, 'kahwin.html'),
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {

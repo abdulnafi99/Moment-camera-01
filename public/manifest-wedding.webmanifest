@@ -1,0 +1,20 @@
+{
+  "id": "/kahwin.html",
+  "name": "Walimatul Urus Polaroid",
+  "short_name": "Polaroid Kahwin",
+  "description": "Kamera Polaroid Tetamu Walimatul Urus — Imbas QR, tangkap gambar 1:1 & tulis ucapan untuk pengantin.",
+  "theme_color": "#FAF6EE",
+  "background_color": "#FAF6EE",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "start_url": "/kahwin.html",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/wedding-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

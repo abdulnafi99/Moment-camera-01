@@ -100,7 +100,7 @@ export const FilmEffectsSheet: React.FC<FilmEffectsSheetProps> = ({
         role="dialog"
         aria-label="Film Effects and Camera Settings"
         onClick={(e) => e.stopPropagation()}
-        className="w-full lg:w-[420px] lg:h-full max-h-[88vh] lg:max-h-full flex flex-col rounded-t-3xl lg:rounded-none lg:rounded-l-2xl border-t lg:border-t-0 lg:border-l border-[#D8C8AD]/18 bg-[#1F1A17] text-[#F4EBDD] shadow-2xl animate-gentle-pop"
+        className="w-full lg:w-[420px] lg:h-full max-h-[86dvh] lg:max-h-full lg:pt-[env(safe-area-inset-top,0px)] flex flex-col rounded-t-3xl lg:rounded-none lg:rounded-l-2xl border-t lg:border-t-0 lg:border-l border-[#D8C8AD]/18 bg-[#1F1A17] text-[#F4EBDD] shadow-2xl animate-gentle-pop touch-manipulation"
       >
         {/* Mobile grab handle */}
         <div className="lg:hidden pt-3 pb-1 flex justify-center">
@@ -139,7 +139,7 @@ export const FilmEffectsSheet: React.FC<FilmEffectsSheetProps> = ({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 pt-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] space-y-6">
           {/* Quick Camera Controls */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-[#D8C8AD]/70">

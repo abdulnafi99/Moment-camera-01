@@ -15,13 +15,19 @@
   body,
   #root {
     height: 100%;
+    height: 100dvh;
+    width: 100%;
     margin: 0;
     padding: 0;
+    overflow: hidden;
     background-color: var(--film-black);
     color: var(--cream);
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
     overscroll-behavior: none;
   }
 }

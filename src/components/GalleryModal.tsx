@@ -129,9 +129,10 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#171513] text-[#F4EBDD]">
+    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden touch-manipulation">
       {/* Header */}
-      <header className="h-14 px-4 sm:px-6 flex items-center justify-between border-b border-[#D8C8AD]/12 shrink-0">
+      <header className="pt-[env(safe-area-inset-top,0px)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] sm:px-6 border-b border-[#D8C8AD]/12 shrink-0">
+        <div className="h-14 flex items-center justify-between">
         <div className="flex items-baseline gap-3">
           <h2 className="font-display text-lg font-semibold text-[#F4EBDD]">
             Film Roll
@@ -149,10 +150,11 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
           <Camera className="w-4 h-4" />
           <span>Camera</span>
         </button>
+        </div>
       </header>
 
       {/* Grid */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
         {photos.length === 0 ? (
           <div className="h-full min-h-[360px] flex flex-col items-center justify-center text-center max-w-sm mx-auto space-y-4">
             <div className="w-16 h-16 rounded-2xl border border-[#D8C8AD]/20 bg-[#211D1A] flex items-center justify-center text-[#E8B94F]">
@@ -209,9 +211,10 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
 
       {/* Full-Screen Photo Viewer Lightbox */}
       {activePhoto && activeFullUrl && selectedIndex !== null && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[#0F0D0C]/98 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 h-[100dvh] flex flex-col bg-[#0F0D0C]/98 backdrop-blur-md overflow-hidden">
           {/* Lightbox Top Bar */}
-          <div className="h-14 px-4 flex items-center justify-between border-b border-[#D8C8AD]/10 shrink-0">
+          <div className="pt-[env(safe-area-inset-top,0px)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#D8C8AD]/10 shrink-0">
+            <div className="h-14 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs text-[#D8C8AD]">
               <span className="font-semibold text-[#F4EBDD]">{activePhoto.filterName}</span>
               <span aria-hidden="true">·</span>
@@ -229,6 +232,7 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
             >
               <X className="w-5 h-5" />
             </button>
+            </div>
           </div>
 
           {/* Lightbox Image Stage */}
@@ -269,7 +273,7 @@ export const GalleryModal: React.FC<GalleryModalProps> = ({
           </div>
 
           {/* Lightbox Bottom Controls */}
-          <div className="border-t border-[#D8C8AD]/10 bg-[#171513] px-4 py-3 shrink-0">
+          <div className="border-t border-[#D8C8AD]/10 bg-[#171513] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shrink-0">
             <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
               <button
                 type="button"

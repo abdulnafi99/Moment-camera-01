@@ -567,15 +567,15 @@ export default function App() {
     await refreshGallery();
   };
 
-  const viewfinderAspectClass =
+  const viewfinderFrameSizeClass =
     aspectRatio === '4:3'
-      ? 'aspect-4/3'
+      ? 'w-[min(100cqw,calc(100cqh*1.333333))] h-[min(100cqh,calc(100cqw*0.75))]'
       : aspectRatio === '1:1'
-        ? 'aspect-square'
-        : 'aspect-3/4';
+        ? 'w-[min(100cqw,100cqh)] h-[min(100cqw,100cqh)]'
+        : 'w-[min(100cqw,calc(100cqh*0.75))] h-[min(100cqh,calc(100cqw*1.333333))]';
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden select-none">
+    <div className="fixed inset-0 h-[100dvh] w-full flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden select-none touch-manipulation">
       {/* Hidden native video feed for Canvas processing */}
       <video
         ref={videoRef}
@@ -587,8 +587,9 @@ export default function App() {
 
       <OfflineIndicator />
 
-      {/* Top Camera Bar (Compact <= 56px, clean analog controls) */}
-      <header className="h-14 px-3 sm:px-6 flex items-center justify-between gap-2 border-b border-[#D8C8AD]/12 bg-[#171513]/95 shrink-0 z-20">
+      {/* Top Camera Bar (Compact <= 56px + Safe Area Top) */}
+      <header className="pt-[env(safe-area-inset-top,0px)] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 border-b border-[#D8C8AD]/12 bg-[#171513]/95 shrink-0 z-20">
+        <div className="h-14 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-7 h-7 rounded-md bg-[#E8B94F] flex items-center justify-center shrink-0">
             <span className="font-display text-sm font-bold text-[#171513] leading-none">
@@ -648,6 +649,7 @@ export default function App() {
           >
             <SlidersHorizontal className="w-4 h-4" />
           </button>
+        </div>
         </div>
       </header>
 
@@ -731,19 +733,20 @@ export default function App() {
         {/* Center Camera Viewfinder + Bottom Control Deck */}
         <section className="flex-1 min-h-0 flex flex-col justify-between bg-[#12100E]">
           {/* Optical Viewfinder Stage */}
-          <div className="relative flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-5 overflow-hidden">
-            <div
-              className={`relative max-h-full max-w-full ${viewfinderAspectClass} h-full lg:h-auto lg:max-h-full w-auto flex items-center justify-center rounded-2xl overflow-hidden bg-[#171513] border border-[#D8C8AD]/16 shadow-2xl`}
-            >
-              {/* Real-Time Graded Canvas */}
-              <canvas
-                ref={previewCanvasRef}
-                className={`w-full h-full object-cover ${
-                  cameraStatus === 'ready' || cameraStatus === 'demo'
-                    ? 'opacity-100'
-                    : 'opacity-0'
-                } transition-opacity duration-200`}
-              />
+          <div className="relative flex-1 min-h-0 flex p-2 sm:p-5 overflow-hidden">
+            <div className="w-full h-full [container-type:size] flex items-center justify-center">
+              <div
+                className={`relative ${viewfinderFrameSizeClass} flex items-center justify-center rounded-2xl overflow-hidden bg-[#171513] border border-[#D8C8AD]/16 shadow-2xl`}
+              >
+                {/* Real-Time Graded Canvas */}
+                <canvas
+                  ref={previewCanvasRef}
+                  className={`w-full h-full block object-cover ${
+                    cameraStatus === 'ready' || cameraStatus === 'demo'
+                      ? 'opacity-100'
+                      : 'opacity-0'
+                  } transition-opacity duration-200`}
+                />
 
               {/* Subtle Optical Rule-of-Thirds Grid */}
               {showGrid && (cameraStatus === 'ready' || cameraStatus === 'demo') && (
@@ -839,6 +842,7 @@ export default function App() {
               {shutterCurtainActive && (
                 <div className="pointer-events-none absolute inset-0 bg-[#F4EBDD] animate-shutter-flash" />
               )}
+              </div>
             </div>
           </div>
 
@@ -848,7 +852,7 @@ export default function App() {
           )}
 
           {/* Bottom Thumb-Zone Camera Control Deck */}
-          <div className="border-t border-[#D8C8AD]/12 bg-[#171513] px-3 sm:px-6 pt-2.5 pb-4 shrink-0 space-y-3">
+          <div className="border-t border-[#D8C8AD]/12 bg-[#171513] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-6 pt-2 sm:pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] shrink-0 space-y-2.5 sm:space-y-3">
             {/* Mobile / Tablet Horizontal Film Strip (hidden on lg+ since desktop shows left rail) */}
             <div className="lg:hidden flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
               {FILM_FILTERS.map((f) => {
@@ -923,7 +927,7 @@ export default function App() {
                 onClick={handleShutterPress}
                 disabled={cameraStatus !== 'ready' && cameraStatus !== 'demo'}
                 aria-label={countdownRemaining !== null ? 'Cancel timer' : 'Capture photo'}
-                className="relative w-[74px] h-[74px] rounded-full border-4 border-[#E8B94F] p-1 flex items-center justify-center transition active:scale-95 disabled:opacity-40 cursor-pointer shrink-0"
+                className="relative w-[68px] h-[68px] sm:w-[74px] sm:h-[74px] rounded-full border-4 border-[#E8B94F] p-1 flex items-center justify-center transition active:scale-95 disabled:opacity-40 cursor-pointer shrink-0"
               >
                 <span
                   className={`w-full h-full rounded-full transition-colors flex items-center justify-center ${

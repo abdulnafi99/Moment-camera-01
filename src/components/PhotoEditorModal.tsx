@@ -207,9 +207,10 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[#171513] text-[#F4EBDD]">
+    <div className="fixed inset-0 z-40 h-[100dvh] flex flex-col bg-[#171513] text-[#F4EBDD] overflow-hidden touch-manipulation">
       {/* Top Bar */}
-      <header className="h-14 px-4 flex items-center justify-between border-b border-[#D8C8AD]/12 bg-[#171513]/95 shrink-0">
+      <header className="pt-[env(safe-area-inset-top,0px)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] border-b border-[#D8C8AD]/12 bg-[#171513]/95 shrink-0">
+        <div className="h-14 flex items-center justify-between">
         <button
           type="button"
           onClick={onRetake}
@@ -256,13 +257,14 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
             <SlidersHorizontal className="w-4 h-4" />
           </button>
         </div>
+        </div>
       </header>
 
       {/* Captured Photo Canvas Stage */}
-      <div className="relative flex-1 min-h-0 flex items-center justify-center p-4 sm:p-6 bg-[#12100E]">
+      <div className="relative flex-1 min-h-0 flex items-center justify-center p-2.5 sm:p-6 bg-[#12100E] overflow-hidden">
         <canvas
           ref={previewCanvasRef}
-          className="max-w-full max-h-full rounded-xl shadow-2xl object-contain border border-[#D8C8AD]/15"
+          className="max-w-full max-h-full w-auto h-auto rounded-xl shadow-2xl object-contain border border-[#D8C8AD]/15"
         />
 
         {statusMessage && (
@@ -375,7 +377,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
       </div>
 
       {/* Bottom Filter Strip + Save/Download/Share Actions */}
-      <div className="border-t border-[#D8C8AD]/12 bg-[#1A1715] px-4 pt-3 pb-4 shrink-0 space-y-3">
+      <div className="border-t border-[#D8C8AD]/12 bg-[#1A1715] pl-[max(0.75rem,env(safe-area-inset-left,0px))] pr-[max(0.75rem,env(safe-area-inset-right,0px))] sm:px-4 pt-2.5 sm:pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] shrink-0 space-y-2.5 sm:space-y-3">
         {/* Apply Another Filter strip */}
         <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
           {FILM_FILTERS.map((f) => {

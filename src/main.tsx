@@ -4,9 +4,12 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-// Register PWA service worker for offline shell caching
-registerSW({
+// Register PWA service worker and apply fresh updates immediately
+const updateSW = registerSW({
   immediate: true,
+  onNeedRefresh() {
+    updateSW(true);
+  },
 });
 
 createRoot(document.getElementById('root')!).render(

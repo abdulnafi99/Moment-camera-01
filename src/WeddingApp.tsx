@@ -49,9 +49,13 @@ export default function WeddingApp() {
       const couple = params.get('couple');
       const date = params.get('date');
       const disp = params.get('disposable');
+      const drive = params.get('drive');
+      const hook = params.get('hook');
       if (couple) base.coupleName = couple;
       if (date) base.weddingDate = date;
       if (disp === '1' || disp === 'true') base.disposableEnabled = true;
+      if (drive) base.driveFolderUrl = drive;
+      if (hook) base.driveWebhookUrl = hook;
     }
     return base;
   });

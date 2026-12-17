@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { WeddingEventConfig } from '../types/wedding';
+import { parseGoogleDriveFolderId, WeddingEventConfig } from '../types/wedding';
 
 interface QrPrintSheetProps {
   config: WeddingEventConfig;
@@ -18,6 +18,11 @@ export const QrPrintSheet: React.FC<QrPrintSheetProps> = ({ config }) => {
     if (config.coupleName.trim()) params.set('couple', config.coupleName.trim());
     if (config.weddingDate.trim()) params.set('date', config.weddingDate.trim());
     if (config.disposableEnabled) params.set('disposable', '1');
+    const folderId = parseGoogleDriveFolderId(config.driveFolderUrl || '');
+    if (folderId) params.set('drive', folderId);
+    if ((config.driveWebhookUrl || '').trim()) {
+      params.set('hook', config.driveWebhookUrl.trim());
+    }
     const query = params.toString();
     return query ? `${base}?${query}` : base;
   }, [config]);

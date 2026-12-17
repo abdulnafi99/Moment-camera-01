@@ -2,16 +2,23 @@ import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
+  FolderUp,
   Heart,
+  Lock,
   Printer,
   QrCode,
   RotateCcw,
   Sparkles,
+  Unlock,
   X,
 } from 'lucide-react';
 import {
+  GOOGLE_APPS_SCRIPT_TEMPLATE,
+  parseGoogleDriveFolderId,
   WEDDING_SALES_COPY,
   WeddingEventConfig,
 } from '../types/wedding';
@@ -45,11 +52,23 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloadingCard, setDownloadingCard] = useState(false);
 
+  // PIN Lock (1234) state for Tetapan & Disposable
+  const [isSettingsUnlocked, setIsSettingsUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [showDriveScriptGuide, setShowDriveScriptGuide] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      setPinError(null);
     }
   }, [isOpen, initialTab]);
+
+  const parsedDriveFolderId = useMemo(
+    () => parseGoogleDriveFolderId(config.driveFolderUrl || ''),
+    [config.driveFolderUrl]
+  );
 
   const guestShareUrl = useMemo(() => {
     const base =
@@ -60,9 +79,13 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
     if (config.coupleName.trim()) params.set('couple', config.coupleName.trim());
     if (config.weddingDate.trim()) params.set('date', config.weddingDate.trim());
     if (config.disposableEnabled) params.set('disposable', '1');
+    if (parsedDriveFolderId) params.set('drive', parsedDriveFolderId);
+    if ((config.driveWebhookUrl || '').trim()) {
+      params.set('hook', config.driveWebhookUrl.trim());
+    }
     const query = params.toString();
     return query ? `${base}?${query}` : base;
-  }, [config]);
+  }, [config, parsedDriveFolderId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -116,6 +139,17 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
 
   const handlePrintPdf = () => {
     window.print();
+  };
+
+  const handleUnlockPin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput.trim() === '1234') {
+      setIsSettingsUnlocked(true);
+      setPinInput('');
+      setPinError(null);
+    } else {
+      setPinError('PIN salah. Sila masukkan PIN 1234 untuk membuka tetapan.');
+    }
   };
 
   return (
@@ -281,7 +315,72 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
           )}
 
           {activeTab === 'settings' && (
+            !isSettingsUnlocked ? (
+              <form
+                onSubmit={handleUnlockPin}
+                className="max-w-sm mx-auto my-4 rounded-2xl border border-[#D8CBB4] bg-[#FDFBF6] p-5 text-center space-y-4 shadow-sm"
+              >
+                <div className="w-11 h-11 rounded-full bg-[#5F7464]/12 text-[#5F7464] flex items-center justify-center mx-auto">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-display text-lg font-semibold text-[#2C2824]">
+                    Kunci PIN Tetapan Pengantin
+                  </h3>
+                  <p className="text-xs text-[#5F7464]">
+                    Masukkan PIN 4 digit untuk ubah nama pengantin, Mod Disposable, dan folder Google Drive.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 text-left">
+                  <label
+                    htmlFor="kit-pin-input"
+                    className="block text-xs font-semibold text-[#4A453E]"
+                  >
+                    Kod PIN
+                  </label>
+                  <input
+                    id="kit-pin-input"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={8}
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value);
+                      if (pinError) setPinError(null);
+                    }}
+                    placeholder="Masukkan PIN"
+                    className="w-full min-h-[44px] rounded-xl border border-[#D8CBB4] bg-white px-3.5 py-2 text-base text-center tracking-widest text-[#2C2824] focus:outline-none focus:border-[#5F7464]"
+                  />
+                  {pinError && (
+                    <p className="text-xs text-red-700 font-medium">{pinError}</p>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full min-h-[44px] rounded-xl bg-[#5F7464] hover:bg-[#4E6153] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Unlock className="w-4 h-4" />
+                  <span>Buka Tetapan</span>
+                </button>
+              </form>
+            ) : (
             <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#5F7464]">
+                  Tetapan Dibuka
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsUnlocked(false)}
+                  className="min-h-[34px] px-2.5 rounded-lg border border-[#D8CBB4] bg-white text-[11px] font-semibold text-[#4A453E] flex items-center gap-1 cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>Kunci Semula</span>
+                </button>
+              </div>
+
               <div className="space-y-1.5">
                 <label
                   htmlFor="kit-couple-name"
@@ -371,6 +470,118 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
                 )}
               </div>
 
+              {/* Google Drive Folder Auto-Upload Form */}
+              <div className="rounded-2xl border border-[#D8CBB4] bg-[#FDFBF6] p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-[#5F7464]/12 text-[#5F7464] flex items-center justify-center shrink-0">
+                    <FolderUp className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#2C2824]">
+                      Folder Google Drive Pengantin (Auto-Upload)
+                    </h3>
+                    <p className="text-xs text-[#5F7464] leading-relaxed">
+                      Tampal pautan folder Google Drive supaya gambar tetamu boleh dimuat naik terus ke folder tersebut.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="kit-drive-folder"
+                    className="block text-xs font-semibold text-[#4A453E]"
+                  >
+                    Link Folder Google Drive
+                  </label>
+                  <input
+                    id="kit-drive-folder"
+                    type="url"
+                    value={config.driveFolderUrl || ''}
+                    onChange={(e) =>
+                      onChangeConfig({ ...config, driveFolderUrl: e.target.value })
+                    }
+                    placeholder="https://drive.google.com/drive/folders/..."
+                    className="w-full min-h-[44px] rounded-xl border border-[#D8CBB4] bg-white px-3.5 py-2 text-base text-[#2C2824] placeholder:text-[#9A9184] focus:outline-none focus:border-[#5F7464]"
+                  />
+                  {config.driveFolderUrl.trim() && (
+                    <p
+                      className={`text-[11px] font-mono-tabular ${
+                        parsedDriveFolderId ? 'text-[#5F7464]' : 'text-red-700'
+                      }`}
+                    >
+                      {parsedDriveFolderId
+                        ? `ID Folder sah: ${parsedDriveFolderId}`
+                        : 'Format pautan folder Google Drive tidak sah.'}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="kit-drive-webhook"
+                    className="block text-xs font-semibold text-[#4A453E]"
+                  >
+                    URL Skrip Muat Naik Auto (Google Apps Script)
+                  </label>
+                  <input
+                    id="kit-drive-webhook"
+                    type="url"
+                    value={config.driveWebhookUrl || ''}
+                    onChange={(e) =>
+                      onChangeConfig({ ...config, driveWebhookUrl: e.target.value })
+                    }
+                    placeholder="https://script.google.com/macros/s/.../exec"
+                    className="w-full min-h-[44px] rounded-xl border border-[#D8CBB4] bg-white px-3.5 py-2 text-base text-[#2C2824] placeholder:text-[#9A9184] focus:outline-none focus:border-[#5F7464]"
+                  />
+                </div>
+
+                <div className="rounded-xl border border-[#E5DEC9] bg-[#FAF6EE]">
+                  <button
+                    type="button"
+                    onClick={() => setShowDriveScriptGuide((v) => !v)}
+                    className="w-full min-h-[40px] px-3 flex items-center justify-between text-xs font-semibold text-[#4A453E] cursor-pointer"
+                  >
+                    <span>Panduan &amp; Kod Apps Script (Upload Tanpa Login Tetamu)</span>
+                    {showDriveScriptGuide ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </button>
+                  {showDriveScriptGuide && (
+                    <div className="px-3 pb-3 pt-1 border-t border-[#E5DEC9] space-y-2 text-[11px] text-[#4A453E]">
+                      <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                        <li>Buka <strong>script.google.com</strong> (guna akaun pemilik folder) &rarr; <strong>New Project</strong>.</li>
+                        <li>Tampal kod di bawah, klik <strong>Deploy &rarr; New deployment &rarr; Web app</strong>.</li>
+                        <li>Pilih <em>Who has access: Anyone</em>, salin URL Web App &amp; tampal di atas.</li>
+                      </ol>
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy('apps-script', GOOGLE_APPS_SCRIPT_TEMPLATE)}
+                          className="min-h-[34px] px-3 rounded-lg border border-[#C8A45D] bg-[#F5ECD8] text-[11px] font-semibold text-[#2C2824] flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {copiedKey === 'apps-script' ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[#5F7464]" />
+                              <span>Kod Disalin</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Salin Kod Skrip</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <pre className="overflow-x-auto rounded-lg bg-white border border-[#E5DEC9] p-2.5 font-mono-tabular text-[10px] text-[#2C2824]">
+                        {GOOGLE_APPS_SCRIPT_TEMPLATE}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={onClose}
@@ -380,6 +591,7 @@ export const WeddingKitModal: React.FC<WeddingKitModalProps> = ({
                 <span>Kembali ke Kamera Polaroid</span>
               </button>
             </div>
+            )
           )}
 
           {activeTab === 'promo' && (

@@ -3,6 +3,7 @@ import {
   Camera,
   Check,
   Download,
+  FolderUp,
   Image as ImageIcon,
   ImagePlus,
   QrCode,
@@ -19,6 +20,7 @@ import {
   DEFAULT_EFFECT_SETTINGS,
 } from '../types/film';
 import {
+  parseGoogleDriveFolderId,
   WEDDING_FILTER_PRESETS,
   WEDDING_WISH_SUGGESTIONS,
   WeddingEventConfig,
@@ -27,6 +29,7 @@ import {
 import {
   exportWeddingPolaroidPng,
   renderWeddingFilteredFrame,
+  uploadPolaroidToGoogleDrive,
 } from '../utils/polaroidEngine';
 import { playShutterClick } from '../utils/shutterAudio';
 
@@ -113,6 +116,11 @@ export const WeddingPolaroidView: React.FC<WeddingPolaroidViewProps> = ({
   const [guestWish, setGuestWish] = useState<string>('Selamat Pengantin Baru!');
   const [isExporting, setIsExporting] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [driveUploadState, setDriveUploadState] = useState<
+    'idle' | 'uploading' | 'done' | 'error'
+  >('idle');
+  const [driveUploadMsg, setDriveUploadMsg] = useState<string | null>(null);
+  const uploadedCapturedAtRef = useRef<number | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const ejectedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const [presetThumbs, setPresetThumbs] = useState<Record<string, string>>({});
@@ -347,6 +355,60 @@ export const WeddingPolaroidView: React.FC<WeddingPolaroidViewProps> = ({
     setCapturedAt(Date.now());
     setCapturedRawSquare(rawSquare);
     setSavedFlag(false);
+    setDriveUploadState('idle');
+    setDriveUploadMsg(null);
+  };
+
+  const hasDriveFolder = Boolean(parseGoogleDriveFolderId(config.driveFolderUrl || ''));
+  const hasDriveWebhook = Boolean(
+    (config.driveWebhookUrl || '').trim().startsWith('https://')
+  );
+
+  const tryAutoUploadToDrive = async (pngBlob: Blob) => {
+    if (!hasDriveFolder || !hasDriveWebhook) return;
+    if (uploadedCapturedAtRef.current === capturedAt) return;
+    setDriveUploadState('uploading');
+    setDriveUploadMsg(null);
+    try {
+      await uploadPolaroidToGoogleDrive(
+        pngBlob,
+        config,
+        guestName,
+        guestWish,
+        capturedAt
+      );
+      uploadedCapturedAtRef.current = capturedAt;
+      setDriveUploadState('done');
+      setDriveUploadMsg('Foto & ucapan dimuat naik ke folder Google Drive pengantin.');
+    } catch (err) {
+      setDriveUploadState('error');
+      setDriveUploadMsg(
+        err instanceof Error ? err.message : 'Gagal muat naik ke Google Drive.'
+      );
+    }
+  };
+
+  const handleManualDriveUpload = async () => {
+    if (!capturedRawSquare || isExporting) return;
+    if (!hasDriveFolder || !hasDriveWebhook) {
+      setDriveUploadState('error');
+      setDriveUploadMsg('Lengkapkan Link Folder & URL Skrip Auto-Upload dalam Tetapan.');
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const { blob } = await exportWeddingPolaroidPng(
+        capturedRawSquare,
+        activePreset,
+        config,
+        guestName,
+        guestWish
+      );
+      uploadedCapturedAtRef.current = null;
+      await tryAutoUploadToDrive(blob);
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleDownloadPng = async () => {
@@ -372,6 +434,7 @@ export const WeddingPolaroidView: React.FC<WeddingPolaroidViewProps> = ({
       document.body.removeChild(link);
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       showToast('Bingkai Polaroid PNG berjaya dimuat turun.');
+      void tryAutoUploadToDrive(blob);
     } finally {
       setIsExporting(false);
     }
@@ -408,6 +471,7 @@ export const WeddingPolaroidView: React.FC<WeddingPolaroidViewProps> = ({
       await onSaveToGallery(record);
       setSavedFlag(true);
       showToast('Disimpan ke Galeri peranti.');
+      void tryAutoUploadToDrive(blob);
     } finally {
       setIsExporting(false);
     }
@@ -428,6 +492,7 @@ export const WeddingPolaroidView: React.FC<WeddingPolaroidViewProps> = ({
         type: 'image/png',
       });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        void tryAutoUploadToDrive(blob);
         await navigator.share({
           title: `Kenangan ${config.coupleName}`,
           text: guestWish.trim() || 'Selamat Pengantin Baru!',
@@ -886,6 +951,37 @@ export const WeddingPolaroidView: React.FC<WeddingPolaroidViewProps> = ({
 
               {/* Action Buttons */}
               <div className="space-y-2 pt-1">
+                {hasDriveFolder && (
+                  <div className="rounded-xl border border-[#D8CBB4] bg-[#FAF6EE] p-2.5 space-y-2">
+                    <button
+                      type="button"
+                      onClick={handleManualDriveUpload}
+                      disabled={isExporting || driveUploadState === 'uploading'}
+                      className="w-full min-h-[42px] rounded-lg bg-[#C8A45D] hover:bg-[#b8934b] text-[#2C2824] text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-55 cursor-pointer"
+                    >
+                      <FolderUp className="w-4 h-4" />
+                      <span>
+                        {driveUploadState === 'uploading'
+                          ? 'Memuat naik ke Google Drive…'
+                          : driveUploadState === 'done'
+                            ? 'Berjaya Dihantar ke Folder Pengantin'
+                            : 'Hantar ke Folder Google Drive Pengantin'}
+                      </span>
+                    </button>
+                    {driveUploadMsg && (
+                      <p
+                        className={`text-[11px] text-center ${
+                          driveUploadState === 'error'
+                            ? 'text-red-700'
+                            : 'text-[#5F7464]'
+                        }`}
+                      >
+                        {driveUploadMsg}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleDownloadPng}

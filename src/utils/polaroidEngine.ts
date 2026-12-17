@@ -344,3 +344,98 @@ export async function exportQrTableCardPng(
     );
   });
 }
+
+function blobToBase64Data(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error('Gagal menukar fail gambar'));
+        return;
+      }
+      const commaIdx = reader.result.indexOf(',');
+      resolve(commaIdx >= 0 ? reader.result.slice(commaIdx + 1) : reader.result);
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca fail gambar'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Automatically uploads a rendered Polaroid PNG to the host's configured Google Drive folder
+ * via the host's Google Apps Script Web App webhook (zero guest login required).
+ */
+export async function uploadPolaroidToGoogleDrive(
+  pngBlob: Blob,
+  config: WeddingEventConfig,
+  guestName: string,
+  guestWish: string,
+  capturedAt: number
+): Promise<void> {
+  const folderIdMatch = (() => {
+    const raw = (config.driveFolderUrl || '').trim();
+    if (!raw) return null;
+    if (/^[a-zA-Z0-9_-]{15,}$/.test(raw)) return raw;
+    try {
+      const u = new URL(raw);
+      if (!u.hostname.includes('google.com')) return null;
+      const m = u.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      if (m?.[1]) return m[1];
+      const id = u.searchParams.get('id');
+      return id && /^[a-zA-Z0-9_-]{10,}$/.test(id) ? id : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const webhook = (config.driveWebhookUrl || '').trim();
+  if (!folderIdMatch) {
+    throw new Error('Link folder Google Drive tidak sah.');
+  }
+  if (!webhook || !webhook.startsWith('https://')) {
+    throw new Error('URL Skrip Auto-Upload Google Drive belum diisi.');
+  }
+
+  const imageBase64 = await blobToBase64Data(pngBlob);
+  const safeGuest = (guestName.trim() || 'tetamu')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
+  const fileName = `polaroid-${safeGuest}-${capturedAt}.png`;
+
+  const response = await fetch(webhook, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain;charset=utf-8',
+    },
+    body: JSON.stringify({
+      folderId: folderIdMatch,
+      fileName,
+      mimeType: 'image/png',
+      imageBase64,
+      coupleName: config.coupleName,
+      weddingDate: config.weddingDate,
+      guestName: guestName.trim(),
+      guestWish: guestWish.trim(),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Muat naik gagal (${response.status})`);
+  }
+
+  const text = await response.text();
+  try {
+    const parsed = JSON.parse(text) as { ok?: boolean; error?: string };
+    if (parsed.ok === false) {
+      throw new Error(parsed.error || 'Muat naik ke Google Drive gagal.');
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message !== 'Unexpected token' && !text.trim().startsWith('{')) {
+      return;
+    }
+    if (err instanceof SyntaxError) {
+      return;
+    }
+    throw err;
+  }
+}

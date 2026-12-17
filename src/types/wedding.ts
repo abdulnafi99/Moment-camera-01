@@ -20,6 +20,8 @@ export interface WeddingEventConfig {
   weddingDate: string;
   disposableEnabled: boolean;
   disposableLimit: number;
+  driveFolderUrl: string;
+  driveWebhookUrl: string;
 }
 
 export const DEFAULT_WEDDING_CONFIG: WeddingEventConfig = {
@@ -27,7 +29,46 @@ export const DEFAULT_WEDDING_CONFIG: WeddingEventConfig = {
   weddingDate: '17.12.2026',
   disposableEnabled: false,
   disposableLimit: 5,
+  driveFolderUrl: '',
+  driveWebhookUrl: '',
 };
+
+export function parseGoogleDriveFolderId(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  if (/^[a-zA-Z0-9_-]{15,}$/.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const url = new URL(trimmed);
+    if (!url.hostname.includes('google.com')) return null;
+    const folderMatch = url.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (folderMatch?.[1]) return folderMatch[1];
+    const idParam = url.searchParams.get('id');
+    if (idParam && /^[a-zA-Z0-9_-]{10,}$/.test(idParam)) return idParam;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var folderId = data.folderId;
+    var folder = DriveApp.getFolderById(folderId);
+    var bytes = Utilities.base64Decode(data.imageBase64);
+    var blob = Utilities.newBlob(bytes, data.mimeType || 'image/png', data.fileName || 'polaroid.png');
+    var file = folder.createFile(blob);
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, fileId: file.getId() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: false, error: String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
 
 export const WEDDING_FILTER_PRESETS: WeddingFilterPreset[] = [
   {

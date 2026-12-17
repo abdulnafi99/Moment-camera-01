@@ -8,6 +8,9 @@ export type FilterId =
   | 'rayaWarm'
   | 'hasselblad'
   | 'arri'
+  | 'animeSky'
+  | 'animeGhibli'
+  | 'anime90s'
   | 'original';
 
 export type LightLeakStyle = 'none' | 'amber' | 'crimson' | 'sunset';
@@ -175,6 +178,36 @@ export const FILM_FILTERS: FilmFilterDefinition[] = [
     accentHex: '#8FB2B8',
     defaultGrain: 14,
     defaultVignette: 22,
+  },
+  {
+    id: 'animeSky',
+    name: 'Pro Anime: Shinkai Sky',
+    shortCode: 'ANIME SKY',
+    iso: 'PRO ANIME',
+    tagline: 'Luminous azure highlights & vivid cinematic anime sky',
+    accentHex: '#7CC6FE',
+    defaultGrain: 6,
+    defaultVignette: 12,
+  },
+  {
+    id: 'animeGhibli',
+    name: 'Pro Anime: Pastoral Cel',
+    shortCode: 'ANIME CEL',
+    iso: 'PRO ANIME',
+    tagline: 'Soft painted sunlight, lush greens & storybook warmth',
+    accentHex: '#9FD38A',
+    defaultGrain: 12,
+    defaultVignette: 16,
+  },
+  {
+    id: 'anime90s',
+    name: 'Pro Anime: 90s Theatrical',
+    shortCode: 'ANIME 90s',
+    iso: 'PRO ANIME',
+    tagline: 'Retro 35mm cel halation with dreamy twilight tones',
+    accentHex: '#E09CC4',
+    defaultGrain: 20,
+    defaultVignette: 24,
   },
   {
     id: 'original',

@@ -204,11 +204,31 @@ export default function WeddingApp() {
       await signInWithPopup(auth, googleProvider);
       setCloudStatusMsg('Berjaya log masuk akaun Google.');
     } catch (error) {
-      const code = (error as { code?: string })?.code || '';
+      const errObj = error as { code?: string; message?: string };
+      const code = errObj?.code || '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      console.error('Google Sign-In Error:', code, errObj?.message);
+
       if (code === 'auth/popup-closed-by-user') {
-        setCloudErrorMsg('Log masuk dibatalkan.');
+        setCloudErrorMsg('Log masuk dibatalkan kerana tetingkap Google ditutup.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setCloudErrorMsg(
+          `Domain "${host}" belum dibenarkan di Firebase Console (Authentication → Settings → Authorized domains).`
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setCloudErrorMsg(
+          'Tetingkap log masuk disekat pelayar (Popup Blocked). Sila benarkan pop-up atau buka pautan terus dalam Chrome/Safari.'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setCloudErrorMsg(
+          'Log masuk Google belum diaktifkan di Firebase Console (Authentication → Sign-in method → Google).'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setCloudErrorMsg('Tiada sambungan internet untuk log masuk Google.');
       } else {
-        setCloudErrorMsg('Gagal log masuk Google. Sila cuba lagi.');
+        setCloudErrorMsg(
+          `Gagal log masuk Google (${code || 'ralat tidak diketahui'}). Jika dibuka dari Vercel atau in-app browser, pastikan domain dibenarkan & buka dalam Chrome/Safari.`
+        );
       }
     } finally {
       setCloudBusy(false);

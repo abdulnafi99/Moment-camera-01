@@ -150,6 +150,29 @@ input[type="range"].analog-slider::-moz-range-thumb {
   }
 }
 
+@keyframes focusReticle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.42);
+  }
+  26% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.95);
+  }
+  48% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  84% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 .animate-gentle-pop {
   animation: gentlePop 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -164,6 +187,10 @@ input[type="range"].analog-slider::-moz-range-thumb {
 
 .animate-sticker-pop {
   animation: stickerPop 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-focus-reticle {
+  animation: focusReticle 1150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .btn-tactile {
@@ -191,7 +218,8 @@ label.cursor-pointer:active {
   .animate-gentle-pop,
   .animate-modal-enter,
   .animate-tray-enter,
-  .animate-sticker-pop {
+  .animate-sticker-pop,
+  .animate-focus-reticle {
     animation: none;
   }
   .btn-tactile,

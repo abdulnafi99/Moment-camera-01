@@ -84,7 +84,13 @@ export default function App() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [showQuickToneBar, setShowQuickToneBar] = useState<boolean>(false);
+  const [focusPoint, setFocusPoint] = useState<{
+    x: number;
+    y: number;
+    key: number;
+  } | null>(null);
   const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const focusTimeoutRef = useRef<number | null>(null);
 
   // Modals & Gallery state
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
@@ -576,6 +582,58 @@ export default function App() {
     }
   };
 
+  const handleViewfinderFocus = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (cameraStatus !== 'ready' && cameraStatus !== 'demo') return;
+    if (countdownRemaining !== null) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('button, input, [data-no-focus="true"]')) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const nx = Math.min(0.92, Math.max(0.08, (e.clientX - rect.left) / rect.width));
+    const ny = Math.min(0.92, Math.max(0.08, (e.clientY - rect.top) / rect.height));
+
+    setFocusPoint({ x: nx, y: ny, key: Date.now() });
+    if (focusTimeoutRef.current) {
+      window.clearTimeout(focusTimeoutRef.current);
+    }
+    focusTimeoutRef.current = window.setTimeout(() => {
+      setFocusPoint(null);
+      focusTimeoutRef.current = null;
+    }, 1150);
+
+    // Apply real hardware autofocus point of interest when supported by device camera
+    if (cameraStatus === 'ready' && streamRef.current) {
+      const track = streamRef.current.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === 'function') {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & {
+          focusMode?: string[];
+          pointsOfInterest?: boolean;
+        };
+        const poiX = facingMode === 'user' ? 1 - nx : nx;
+        const advancedConstraint: Record<string, unknown> = {};
+        if (Array.isArray(caps.focusMode)) {
+          if (caps.focusMode.includes('single-shot')) {
+            advancedConstraint.focusMode = 'single-shot';
+          } else if (caps.focusMode.includes('continuous')) {
+            advancedConstraint.focusMode = 'continuous';
+          }
+        }
+        if ('pointsOfInterest' in caps) {
+          advancedConstraint.pointsOfInterest = [{ x: poiX, y: ny }];
+        }
+        if (Object.keys(advancedConstraint).length > 0) {
+          track
+            .applyConstraints({
+              advanced: [advancedConstraint as MediaTrackConstraintSet],
+            })
+            .catch(() => {});
+        }
+      }
+    }
+  };
+
   const handleToggleDemoScene = () => {
     if (cameraStatus === 'demo') {
       startCamera(facingMode);
@@ -801,6 +859,7 @@ export default function App() {
           <div className="relative flex-1 min-h-0 flex p-2 sm:p-5 overflow-hidden">
             <div className="w-full h-full [container-type:size] flex items-center justify-center">
               <div
+                onClick={handleViewfinderFocus}
                 onTouchStart={handleViewfinderTouchStart}
                 onTouchMove={handleViewfinderTouchMove}
                 onTouchEnd={handleViewfinderTouchEnd}
@@ -834,6 +893,24 @@ export default function App() {
                 </div>
               )}
 
+              {/* Touch-to-Focus Optical Reticle */}
+              {focusPoint && (
+                <div
+                  key={focusPoint.key}
+                  aria-hidden="true"
+                  style={{
+                    left: `${focusPoint.x * 100}%`,
+                    top: `${focusPoint.y * 100}%`,
+                  }}
+                  className="pointer-events-none absolute z-10 w-16 h-16 border-2 border-[#E8B94F] rounded-lg shadow-[0_0_12px_rgba(232,185,79,0.45)] animate-focus-reticle flex items-center justify-center"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#E8B94F]" />
+                  <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 font-mono-tabular text-[10px] font-semibold tracking-wider text-[#E8B94F] drop-shadow">
+                    AF
+                  </span>
+                </div>
+              )}
+
               {/* Active Film Stock Readout Overlay (unboxed clean typography) */}
               {(cameraStatus === 'ready' || cameraStatus === 'demo') && (
                 <div className="pointer-events-none absolute top-3 left-3.5 right-3.5 flex items-center justify-between text-[11px] font-mono-tabular text-[#F4EBDD]/90 drop-shadow">
@@ -850,7 +927,10 @@ export default function App() {
 
               {/* Quick Lighting & Contrast Adjustment Bar */}
               {showQuickToneBar && (cameraStatus === 'ready' || cameraStatus === 'demo') && (
-                <div className="absolute top-10 left-3 right-3 sm:left-auto sm:right-3 sm:w-72 z-10 rounded-2xl border border-[#D8C8AD]/20 bg-[#171513]/92 backdrop-blur-md p-3.5 shadow-2xl space-y-2.5 animate-tray-enter">
+                <div
+                  data-no-focus="true"
+                  className="absolute top-10 left-3 right-3 sm:left-auto sm:right-3 sm:w-72 z-10 rounded-2xl border border-[#D8C8AD]/20 bg-[#171513]/92 backdrop-blur-md p-3.5 shadow-2xl space-y-2.5 animate-tray-enter"
+                >
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-semibold text-[#F4EBDD]">Lighting &amp; Contrast</span>
                     <button
@@ -906,7 +986,10 @@ export default function App() {
 
               {/* Optical Zoom Control Strip inside Bottom of Viewfinder */}
               {(cameraStatus === 'ready' || cameraStatus === 'demo') && (
-                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 rounded-full bg-[#171513]/78 backdrop-blur-md border border-[#D8C8AD]/18 px-1.5 py-1 shadow-lg">
+                <div
+                  data-no-focus="true"
+                  className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 rounded-full bg-[#171513]/78 backdrop-blur-md border border-[#D8C8AD]/18 px-1.5 py-1 shadow-lg"
+                >
                   {[1, 1.5, 2, 3].map((preset) => {
                     const isPresetActive = Math.abs(zoomLevel - preset) < 0.08;
                     return (
